@@ -174,7 +174,32 @@ Until someone does that, this gate stays NOT_TESTED and the build stays
 
 ## 3. G2 — Windows audio output device management
 
-Not started. All items NOT_TESTED.
+Full evidence and the decision record in
+[`AUDIO_DEVICE_REPORT.md`](AUDIO_DEVICE_REPORT.md). MyGo has no device API at
+all, so the dependency tree was vendored and the Windows backend patched:
+`audio.Devices`, `audio.SetOutputDevice`, `audio.Output`.
+
+| Item | Verdict | Evidence |
+| --- | --- | --- |
+| Device enumeration | PASS | `TestAudioDevicesListed`; binary lists "扬声器 (Realtek(R) Audio)" |
+| System default option | PASS | `TestPlayToSystemDefault` |
+| Explicit device selection | PASS | `TestPlayToChosenDevice`; binary `DevicePinned:true` |
+| Selection kept across restarts | PASS | binary run from `settings.json` |
+| Safe fallback when the device is gone | PASS | stale ID → default, `audioDevice` cleared from settings |
+| Default-device-change handling | PASS by design, NOT_TESTED | a pinned device ignores the default; needs two endpoints |
+| Switching during playback | NOT_TESTED | one render endpoint on this machine; test skips |
+| USB hot-plug recovery | NOT_TESTED | no USB audio device to unplug |
+| Output device error shown | PASS | `OutputErr()` on the player bar and station page |
+| Negotiated rate, channels, sample format | PASS | `48000 Hz, 2 channels, 32 bits, float` from `GetMixFormat` |
+| Cross-platform `AudioDeviceManager` | PASS | `internal/player/device.go`; macOS and Linux show no picker |
+| WASAPI exclusive mode | Not attempted | out of scope, as asked |
+| Playback unaffected by the patch | PASS | all G1 tests, loopback peak still 0.178 |
+
+The pinned-device trap was the real work here: `output_windows.go` polls the
+default endpoint every 500 ms and reopens on a difference, which would have
+dragged a pinned device back to the default twice a second. The poll now splits,
+and the binary shows position advancing exactly 1000 ms per second with zero
+underruns over 19 samples.
 
 ---
 
@@ -211,7 +236,7 @@ Not started. All items NOT_TESTED.
 | 1.0.2 lyric regression passes | PARTIAL — parser level PASS (§1.4), UI level NOT_TESTED |
 | Windows build succeeds | PASS (G0, §1.2; rebuilt at G1 as 1.0.3-dev) |
 | Playback state machine and output chain verified | PASS (§2) |
-| Audio device selection and anomaly recovery verified | NOT_TESTED |
+| Audio device selection and anomaly recovery verified | PARTIAL — selection, persistence and fallback PASS; switching, hot-plug and default-change NOT_TESTED (§3) |
 | Track ID migration and rollback verified | NOT_TESTED |
 | Credential secure storage verified | NOT_TESTED |
 | Zero unauthorized modification of music files | PASS (G0, §1.5 — 827 files unchanged; G1 ran read-only too) |

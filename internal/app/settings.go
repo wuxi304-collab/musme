@@ -44,6 +44,10 @@ type settings struct {
 	// Quality is what's asked of sources: standard, high or lossless. A source
 	// may ignore it.
 	Quality string `json:"quality"`
+	// AudioDevice is the ID of the output to play to, or empty for the
+	// system's default. It is kept across restarts, and a device that has
+	// gone falls back to the default rather than playing nothing.
+	AudioDevice string `json:"audioDevice,omitempty"`
 	// Appearance is light, dark, or system to follow the system.
 	Appearance string `json:"appearance"`
 	// GrowFromCover opens Now Playing out of the player bar's cover, and

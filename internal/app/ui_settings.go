@@ -17,6 +17,7 @@ import (
 	"musme/internal/i18n"
 	"musme/internal/local"
 	"musme/internal/music"
+	"musme/internal/player"
 	"musme/internal/plugin"
 )
 
@@ -456,6 +457,33 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 	}
 
 	add("playback", T("Playback"), iconVolume, func(row settingsRow, block settingsBlock) {
+		// Only where the system lets the app choose, which is Windows for
+		// now: elsewhere the row would do nothing.
+		if devs := player.AudioDevices(); len(devs) > 0 {
+			row(T("Output"), a.outputDescription(), func() {
+				labels := make([]string, 1, len(devs)+1)
+				labels[0] = T("System Default")
+				at := 0
+				for i, d := range devs {
+					labels = append(labels, d.Name)
+					if d.ID == s.AudioDevice {
+						at = i + 1
+					}
+				}
+				if i, ok := choice(c, "output", T("Output"), labels, at); ok {
+					id := ""
+					if i > 0 {
+						id = devs[i-1].ID
+					}
+					if err := player.SetAudioDevice(id); err != nil {
+						a.toast = T("That output is not there any more")
+					} else {
+						s.AudioDevice = id
+						a.changed()
+					}
+				}
+			})
+		}
 		row(T("Quality"), T("What's asked of plugins that have a choice, from the next song on"), func() {
 			labels := make([]string, len(qualityLevels))
 			at := 1

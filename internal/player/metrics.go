@@ -88,6 +88,15 @@ type Metrics struct {
 	// DeviceErr says why it opened none: the sound has nowhere to go, and
 	// what plays is not heard.
 	DeviceErr string
+
+	// DeviceName is what the system calls the output, and DeviceFormat what
+	// it renders at, both as the endpoint reports them rather than as the
+	// song holds them.
+	DeviceName   string
+	DeviceFormat AudioFormat
+	// DevicePinned says the output is the device asked for, not the
+	// system's default.
+	DevicePinned bool
 }
 
 // Metrics returns what the playback chain is doing now.
@@ -123,6 +132,17 @@ func (p *Player) Metrics() Metrics {
 			m.DeviceErr = err.Error()
 		} else {
 			m.DeviceOpen = true
+		}
+		// What the backend says it opened, which names the device and gives
+		// the format the endpoint renders at. A device asked for that had
+		// gone falls back to the default, and says so here.
+		if o := CurrentAudioOutput(); o.Device.ID != "" {
+			m.DeviceName = o.Device.Name
+			m.DeviceFormat = o.Format
+			m.DevicePinned = o.Pinned
+			if o.Err != "" && m.DeviceOpen {
+				m.DeviceErr = o.Err
+			}
 		}
 	}
 	return m
