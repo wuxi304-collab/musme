@@ -75,6 +75,21 @@ func TestFromSourceLRC(t *testing.T) {
 	}
 }
 
+// A plain bilingual LRC with duplicate start times keeps the translation on
+// its original line instead of showing two overlapping rows.
+func TestBuildPlainBilingualLRC(t *testing.T) {
+	lines := Build("[00:01.00]Hello\n[00:01.00]你好\n[00:02.00]World\n[00:02.00]世界", "")
+	if len(lines) != 2 {
+		t.Fatalf("lines %+v", lines)
+	}
+	if lines[0].Text != "Hello" || lines[0].Translation != "你好" {
+		t.Errorf("first line %+v", lines[0])
+	}
+	if lines[1].Text != "World" || lines[1].Translation != "世界" {
+		t.Errorf("second line %+v", lines[1])
+	}
+}
+
 func TestQuiets(t *testing.T) {
 	s := time.Second
 	lines := []Line{

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"musme/internal/lyrics"
 	"musme/internal/music"
 )
 
@@ -889,6 +890,47 @@ func TestLyrics(t *testing.T) {
 	}
 	if _, err := s.Lyrics("nope"); !errors.Is(err, music.ErrUnavailable) {
 		t.Errorf("unknown track: %v", err)
+	}
+}
+
+// Timed sidecars keep their own word timings; plain bilingual LRC keeps its
+// translation when rendered.
+func TestTimedLyricSidecars(t *testing.T) {
+	dir := t.TempDir()
+	cases := []struct {
+		name, ext, text string
+		start           int64
+	}{
+		{"Enhanced", ".lrc", "[00:18.62]<00:18.620> 神明神明张开嘴<00:20.420>", 18620},
+		{"QRC", ".qrc", "[24880,2040](24880,280,0)朝(25160,280,0)九", 24880},
+		{"TTML", ".ttml", `<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="00:00:04.000" end="4.8s">Hello</p></div></body></tt>`, 4000},
+	}
+	for _, tc := range cases {
+		base := filepath.Join(dir, tc.name)
+		write(t, base+".mp3", mp3With(t, [2]string{"TIT2", tc.name}))
+		write(t, base+tc.ext, []byte(tc.text))
+	}
+	write(t, filepath.Join(dir, "Bilingual.mp3"), mp3With(t, [2]string{"TIT2", "Bilingual"}))
+	write(t, filepath.Join(dir, "Bilingual.lrc"), []byte("[00:01.00]Hello\n[00:01.00]你好"))
+	s := scanned(t, dir)
+
+	for _, tc := range cases {
+		l, err := s.Lyrics(songNamed(t, s, tc.name).ID)
+		if err != nil || l == nil || len(l.Lines) == 0 {
+			t.Errorf("%s: %+v, %v", tc.name, l, err)
+			continue
+		}
+		if l.Lines[0].Start != tc.start {
+			t.Errorf("%s: start %d, want %d", tc.name, l.Lines[0].Start, tc.start)
+		}
+	}
+	l, err := s.Lyrics(songNamed(t, s, "Bilingual").ID)
+	if err != nil || l == nil {
+		t.Fatalf("bilingual: %+v, %v", l, err)
+	}
+	rendered := lyrics.FromSource(l)
+	if len(rendered) != 1 || rendered[0].Text != "Hello" || rendered[0].Translation != "你好" {
+		t.Errorf("bilingual rendered: %+v", rendered)
 	}
 }
 

@@ -1,6 +1,23 @@
 # Changelog
 
-All notable changes to MyGo Music are written down here. Versions follow [Semantic Versioning](https://semver.org).
+All notable changes to musme are written down here. Versions follow [Semantic Versioning](https://semver.org).
+
+## [1.0.2] - 2026-11-25
+
+### Added
+
+- Local `.qrc`, enhanced LRC/Folia and `.ttml` sidecars keep word-level timing instead of being flattened into ordinary LRC.
+- Same-timestamp bilingual LRC rows are merged into one line with a translation.
+
+### Fixed
+
+- Explicit line-ending LRC timestamps no longer collapse into the final line.
+- Plain bilingual LRC sidecars no longer show overlapping duplicate rows.
+
+### Notes
+
+- Adapted from the verified parser work in `JourunJ/mygo-music` for issue #181, with musme-specific import paths and added real-library/TTML regression tests.
+- Other upstream issues (#177, #176, #159, #168, #165, #163, #157) were audited but not changed in this release.
 
 ## [0.1.26] - 2026-11-25
 

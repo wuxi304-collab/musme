@@ -110,7 +110,9 @@ func FromSource(l *music.Lyrics) []Line {
 // words of each sharing its time.
 func Build(lrc, translation string) []Line {
 	var lines []Line
-	for _, l := range parseLRC(lrc) {
+	// Plain bilingual LRC files often repeat a start time for the translated
+	// line. Attach it to the original instead of showing two overlapping rows.
+	for _, l := range mergeSameTimeTranslations(parseLRC(lrc)) {
 		if l.Text != "" {
 			lines = append(lines, l)
 		}
@@ -143,6 +145,25 @@ func Build(lrc, translation string) []Line {
 		}
 	}
 	return lines
+}
+
+// mergeSameTimeTranslations keeps the first line at a timestamp and attaches a
+// different second line at the same timestamp as its translation. Identical
+// repeats are preserved: they are usually a repeated lyric, not a translation.
+func mergeSameTimeTranslations(parsed []Line) []Line {
+	out := make([]Line, 0, len(parsed))
+	byAt := make(map[time.Duration]int, len(parsed))
+	for _, l := range parsed {
+		if i, ok := byAt[l.At]; ok {
+			if out[i].Translation == "" && l.Text != "" && l.Text != out[i].Text {
+				out[i].Translation = l.Text
+				continue
+			}
+		}
+		byAt[l.At] = len(out)
+		out = append(out, l)
+	}
+	return out
 }
 
 // SpreadWords splits text into words, each Chinese, Japanese or Korean

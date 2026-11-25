@@ -5,7 +5,7 @@ export default ({ command }: { command: string }) => ({
   name: "musme",
   identifier: "app.musme.player",
   slug: "musme",
-  version: "1.0.1",
+  version: "1.0.2",
   out: "build",
   urlSchemes: [command === "dev" ? "musme-dev" : "musme"],
   macos: {

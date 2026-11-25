@@ -24,6 +24,7 @@ import (
 	"sync/atomic"
 
 	"musme/internal/i18n"
+	"musme/internal/lyrics"
 	"musme/internal/music"
 )
 
@@ -532,18 +533,34 @@ func (s *Source) PostComment(trackID, text string) (*music.Comment, error) {
 // lrcTime is how a line of LRC starts, which tells it from plain words.
 var lrcTime = regexp.MustCompile(`\[\d+:\d{2}`)
 
-// Lyrics answers the .lrc beside the file, or else what's in its tags if it's
-// timed: plain words can't follow the song.
+// Lyrics answers a timed sidecar beside the file, then plain sidecar text,
+// then what's in the tags if it's timed. QRC, enhanced LRC and TTML keep their
+// own word timings instead of being flattened into an ordinary LRC string.
 func (s *Source) Lyrics(id string) (*music.Lyrics, error) {
 	it, ok := s.cat.Load().byID[id]
 	if !ok {
 		return nil, music.ErrUnavailable
 	}
 	base := strings.TrimSuffix(it.Path, filepath.Ext(it.Path))
-	for _, ext := range []string{".lrc", ".LRC"} {
-		if b, err := os.ReadFile(base + ext); err == nil {
-			return &music.Lyrics{LRC: strings.TrimPrefix(string(b), "\xef\xbb\xbf")}, nil
+	var plain *music.Lyrics
+	for _, ext := range []string{".lrc", ".LRC", ".qrc", ".QRC", ".ttml", ".TTML"} {
+		b, err := os.ReadFile(base + ext)
+		if err != nil {
+			continue
 		}
+		text := strings.TrimPrefix(string(b), "\xef\xbb\xbf")
+		if timed, ok := lyrics.ParseTimed(text); ok {
+			return timed, nil
+		}
+		if timed, ok := lyrics.ParseTTML(text); ok {
+			return timed, nil
+		}
+		if plain == nil {
+			plain = &music.Lyrics{LRC: text}
+		}
+	}
+	if plain != nil {
+		return plain, nil
 	}
 	f, err := os.Open(it.Path)
 	if err != nil {
@@ -555,6 +572,9 @@ func (s *Source) Lyrics(id string) (*music.Lyrics, error) {
 		size = info.Size()
 	}
 	if t := readTags(f, fileType(f, it.Path), size); lrcTime.MatchString(t.lyrics) {
+		if timed, ok := lyrics.ParseTimed(t.lyrics); ok {
+			return timed, nil
+		}
 		return &music.Lyrics{LRC: t.lyrics}, nil
 	}
 	return &music.Lyrics{}, nil
