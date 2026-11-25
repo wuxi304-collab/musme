@@ -13,6 +13,7 @@ All notable changes to musme are written down here. Versions follow [Semantic Ve
 
 - Explicit line-ending LRC timestamps no longer collapse into the final line.
 - Plain bilingual LRC sidecars no longer show overlapping duplicate rows.
+- Windows player test fixture URLs are built with `music.FileURL`, fixing a drive-letter loss in the test helper.
 
 ### Notes
 
