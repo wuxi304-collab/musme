@@ -64,7 +64,7 @@ type Player struct {
 	track   *music.Track
 	out     *audio.Player
 	stream  stream
-	watch   *watched // stream, as out plays it
+	watch   *watched      // stream, as out plays it
 	info    *music.Stream // what the current track streams
 	fade    fader
 	gain    float64 // the current track's normalizing gain
@@ -75,6 +75,10 @@ type Player struct {
 
 	lyrics       []lyrics.Line
 	lyricsLoaded bool
+
+	// counts what the playback chain did, for Metrics: how much the mixer
+	// took, how often it waited, and how loud what it took was.
+	counters counters
 
 	// pending holds a seek asked for while the track loads.
 	pending time.Duration
@@ -677,6 +681,7 @@ func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duratio
 	p.lyrics, p.lyricsLoaded = nil, false
 	p.pending = from
 	p.recorded = ""
+	p.counters.reset()
 	p.announce(&t, nil)
 	p.refill()
 
@@ -707,7 +712,7 @@ func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duratio
 			}
 			p.stream, p.info = s, info
 			p.gain = normGain(info)
-			p.watch = &watched{stream: s, now: p.now, ended: func() { p.post(func() {}) }}
+			p.watch = &watched{stream: s, now: p.now, ended: func() { p.post(func() {}) }, counts: &p.counters}
 			p.out = audio.NewPlayer(p.watch)
 			// From its middle, as a session picked up again, it fades in.
 			level := 1.0

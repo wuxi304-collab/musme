@@ -20,11 +20,20 @@ type watched struct {
 	// for what said it's buffering to say so no more.
 	ended func()
 	since atomic.Int64 // when the call on its way began, in Unix nanoseconds, or 0
+	// counts hears how much the mixer took, and how often it waited: the
+	// one number that says the decoder ran, and the one that says it fell
+	// behind.
+	counts *counters
 }
 
 func (w *watched) Read(dst []float32) (int, error) {
 	defer w.begin()()
-	return w.stream.Read(dst)
+	n, err := w.stream.Read(dst)
+	if w.counts != nil && n > 0 {
+		w.counts.notePeak(dst[:n])
+		w.counts.decoded.Add(int64(n / max(w.stream.Channels(), 1)))
+	}
+	return n, err
 }
 
 func (w *watched) SetPosition(frame int64) error {
@@ -38,6 +47,9 @@ func (w *watched) begin() func() {
 	return func() {
 		w.since.Store(0)
 		if w.ended != nil && w.now().Sub(start) >= starvedAfter {
+			if w.counts != nil {
+				w.counts.underruns.Add(1)
+			}
 			w.ended()
 		}
 	}

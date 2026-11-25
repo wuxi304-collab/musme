@@ -405,6 +405,9 @@ func Run() error {
 		if shotHook != nil {
 			shotHook(a)
 		}
+		if metricsHook != nil {
+			metricsHook(a)
+		}
 		// Closing the window hides it: music plays on, and the Dock icon
 		// or the tray's brings it back. A Linux desktop without a tray
 		// has neither, so there closing it quits.

@@ -422,6 +422,11 @@ func (a *app) playerBar(c *ui.Context) {
 						sub = T("Buffering…")
 					case pl.Err() != "":
 						sub, color = pl.Err(), p.accent
+					case pl.OutputErr() != "":
+						// The song plays, and nothing is heard: the output
+						// device did not open, and the position runs on
+						// over silence.
+						sub, color = Tf("No sound: %s", pl.OutputErr()), p.accent
 					}
 					if sub == "" {
 						a.artistLinks(c, tr, p.muted, p.text).FontSize(12).SingleLine()

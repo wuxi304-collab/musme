@@ -529,7 +529,7 @@ func (a *app) syncWindows() {
 	if tr := pl.Current(); tr != nil {
 		id = tr.Source + "\x00" + tr.ID
 	}
-	sig := playerSig{id, pl.Playing(), pl.Loading(), pl.Shuffle(), pl.Repeat(), a.volume, a.nowPlaying, pl.Err()}
+	sig := playerSig{id, pl.Playing(), pl.Loading(), pl.Shuffle(), pl.Repeat(), a.volume, a.nowPlaying, pl.Err(), pl.OutputErr()}
 	if sig != a.sig {
 		a.sig = sig
 		a.redraw()
@@ -548,4 +548,7 @@ type playerSig struct {
 	volume     float64
 	nowPlaying bool
 	err        string
+	// outputErr says the device did not open, which shows as it happens
+	// rather than on the next change of song.
+	outputErr string
 }

@@ -132,21 +132,43 @@ prior round was found to be stale.
 
 ## 2. G1 — Real playback closed loop
 
-Not started.
+Full evidence in [`PLAYBACK_VALIDATION.md`](PLAYBACK_VALIDATION.md). The chain
+became observable: `Player.Metrics()` counts the frames the stream gave the
+mixer, the loudest of them, the reads that waited, and whether the output device
+opened; `MM_METRICS` and `MM_PLAY` drive and record a real build from a script.
 
-| Item | Verdict |
-| --- | --- |
-| MP3 / FLAC / M4A file open and decoder init | NOT_TESTED |
-| PCM output submitted to a real device | NOT_TESTED |
-| Playback state machine | NOT_TESTED |
-| Playback clock vs wall clock | NOT_TESTED |
-| Pause / resume | NOT_TESTED |
-| Seek | NOT_TESTED |
-| Previous / next | NOT_TESTED |
-| Automatic continuous playback | NOT_TESTED |
-| Lyric timeline sync | NOT_TESTED |
-| Session restore | NOT_TESTED |
-| **Audible playback** | **NOT_TESTED** |
+| Item | Verdict | Evidence |
+| --- | --- | --- |
+| MP3 / FLAC / M4A file open and decoder init | PASS | `TestPlaybackDecodesEachFormat`; binary run: mp3, flac, m4a all `DeviceOpen` |
+| PCM submitted to a real device | PASS | `DeviceOpen` true in 347/347 binary samples |
+| The device renders it | PASS | loopback peak 0.06–0.41 while playing, 0.000000 while paused |
+| Playback state machine | PASS | `TestPlaybackPauseResume`, `PrevNext`, `Seek`, `GoesOnToTheNext` |
+| Playback clock vs wall clock | PASS | 1000 ms per second, sample after sample |
+| Audio buffer and underruns | PASS | 0 underruns across 347 binary samples and every test |
+| Pause / resume | PASS | frames and position frozen, then resumed |
+| Seek | PASS | test level, lands within a second and plays on |
+| Previous / next | PASS | including wrapping from the first |
+| Automatic continuous playback | PASS | test level |
+| Lyric timeline sync | PASS | parser and clock; the drawn timeline is G6's |
+| Session restore | PASS | test level: loads paused at its position, plays from there |
+| Device error surfaced, not hidden | PASS | `OutputErr()` on the player bar and station page |
+| **Audible playback** | **NOT_TESTED** | see §2.1 |
+
+### 2.1 Audible playback
+
+The loopback reading proves musme's samples entered the default endpoint's mix
+at a nonzero level, and that the mix fell to exactly zero when musme paused. It
+cannot prove a speaker was connected, unmuted, or loud enough to hear: a muted
+endpoint still meters. Marking this PASS would be claiming a listener's
+experience from a meter.
+
+`PLAYBACK_VALIDATION.md` §6 gives the steps that close it: run the build with an
+isolated configuration, listen, pause, resume, skip, let a song end, then check
+that every line of the metrics file says `DeviceOpen:true`, `DeviceErr:""`, and
+`Underruns:0`.
+
+Until someone does that, this gate stays NOT_TESTED and the build stays
+`1.0.3-dev`.
 
 ---
 
@@ -184,16 +206,16 @@ Not started. All items NOT_TESTED.
 
 | Gate | Verdict |
 | --- | --- |
-| Existing tests pass | PASS (G0, §1.3) |
-| New feature tests pass | NOT_TESTED |
+| Existing tests pass | PASS (G0, §1.3; re-run at G1) |
+| New feature tests pass | PASS (G1, §2) |
 | 1.0.2 lyric regression passes | PARTIAL — parser level PASS (§1.4), UI level NOT_TESTED |
-| Windows build succeeds | PASS (G0, §1.2) |
-| Playback state machine and output chain verified | NOT_TESTED |
+| Windows build succeeds | PASS (G0, §1.2; rebuilt at G1 as 1.0.3-dev) |
+| Playback state machine and output chain verified | PASS (§2) |
 | Audio device selection and anomaly recovery verified | NOT_TESTED |
 | Track ID migration and rollback verified | NOT_TESTED |
 | Credential secure storage verified | NOT_TESTED |
-| Zero unauthorized modification of music files | PASS (G0, §1.5 — 827 files unchanged) |
-| Audible playback verified | **NOT_TESTED** |
+| Zero unauthorized modification of music files | PASS (G0, §1.5 — 827 files unchanged; G1 ran read-only too) |
+| Audible playback verified | **NOT_TESTED** (§2.1) |
 
 The last gate is the one that blocks a stable release. It cannot be satisfied by
 a state change alone; see §2.1 for what will count as evidence.

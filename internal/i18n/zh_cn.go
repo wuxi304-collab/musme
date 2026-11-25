@@ -48,6 +48,7 @@ var zhCN = map[string]string{
 	"Back":                               "返回",
 	"Bring All to Front":                 "前置全部窗口",
 	"Buffering…":                         "正在缓冲…",
+	"No sound: %s":                       "没有声音：%s",
 	"Cache":                              "缓存",
 	"Cancel":                             "取消",
 	"Change Repeat Mode":                 "切换循环模式",

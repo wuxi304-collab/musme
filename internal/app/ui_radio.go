@@ -271,6 +271,8 @@ func (a *app) radioCard(c *ui.Context, lib *library) {
 					ui.Text(c, T("Buffering…")).FontSize(14).TextColor(white.Alpha(0.7)).SingleLine()
 				case pl.Err() != "":
 					ui.Text(c, pl.Err()).FontSize(14).TextColor(white).SingleLine()
+				case pl.OutputErr() != "":
+					ui.Text(c, Tf("No sound: %s", pl.OutputErr())).FontSize(14).TextColor(white).SingleLine()
 				default:
 					a.artistLinks(c, tr, white.Alpha(0.7), white, true).FontSize(14).SingleLine()
 				}
