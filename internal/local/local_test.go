@@ -468,19 +468,35 @@ func TestAlbumsAndArtists(t *testing.T) {
 	}
 }
 
-// IDs don't change from one scan to the next, or from one source to another of
-// the same files: playlists and likes hang on them.
+// A track's ID doesn't change from one scan to the next, or across a restart:
+// playlists, likes and history hang on it. It used to be a hash of the path,
+// which is what made a rename lose all three.
 func TestStableIDs(t *testing.T) {
 	dir := t.TempDir()
+	data := t.TempDir()
 	write(t, filepath.Join(dir, "a.mp3"), mp3With(t, [2]string{"TIT2", "A"}, [2]string{"TPE1", "Art"}, [2]string{"TALB", "Alb"}))
-	one, two := scanned(t, dir), scanned(t, dir)
-	a, b := songNamed(t, one, "A"), songNamed(t, two, "A")
+	one := New(data)
+	one.AddFolders(dir)
+	wait(t, one)
+	a := songNamed(t, one, "A")
+	rescan(t, one)
+	if got := songNamed(t, one, "A"); got.ID != a.ID {
+		t.Errorf("after a rescan the ID is %q, was %q", got.ID, a.ID)
+	}
+	// The same library opened again, as after quitting and starting up.
+	two := New(data)
+	wait(t, two)
+	b := songNamed(t, two, "A")
 	if a.ID != b.ID || a.Album.ID != b.Album.ID || a.Artists[0].ID != b.Artists[0].ID {
 		t.Errorf("%+v and %+v", a, b)
 	}
-	if a.ID != makeID("track", filepath.Join(dir, "a.mp3")) || len(a.ID) != 16 {
+	// A track's own ID says nothing about where it is: 128 bits, not a hash
+	// of a path, so a move cannot change it.
+	if len(a.ID) != 32 {
 		t.Errorf("track ID %q", a.ID)
 	}
+	// Albums and artists are still named by what they are, which a move does
+	// not change either.
 	if a.Artists[0].ID != makeID("artist", "art") {
 		t.Errorf("artist ID %q", a.Artists[0].ID)
 	}
@@ -595,10 +611,15 @@ func TestFoldersComeAndGo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := names(p.Tracks); !slices.Equal(got, []string{"A"}) || p.TrackCount != 1 {
+	// B is away, and stays named: its like, its place in the playlist and
+	// its history are the listener's, not the folder's.
+	if got := names(p.Tracks); !slices.Equal(got, []string{"A", "B"}) || p.TrackCount != 2 {
 		t.Errorf("playlist with B away: %q, count %d", got, p.TrackCount)
 	}
-	if liked, _ := s.Liked(0); len(liked.Tracks) != 0 {
+	if len(p.Tracks) == 2 && !p.Tracks[1].Unavailable {
+		t.Error("B is away, and not marked unavailable")
+	}
+	if liked, _ := s.Liked(0); len(liked.Tracks) != 1 || !liked.Tracks[0].Unavailable {
 		t.Errorf("liked with B away: %q", names(liked.Tracks))
 	}
 	if on, _ := s.IsLiked([]string{b.ID}); !on[b.ID] {
@@ -624,7 +645,10 @@ func TestFoldersComeAndGo(t *testing.T) {
 	}
 }
 
-// A deleted file leaves on the next scan, and returns with the file.
+// A file that goes leaves the listing but not the library: its track keeps its
+// place in playlists and history, marked unavailable, and takes it back when the
+// file returns. Losing a song's history because a folder was unplugged for a
+// while was the thing to avoid.
 func TestFileGoesAndComesBack(t *testing.T) {
 	dir := t.TempDir()
 	content := mp3With(t, [2]string{"TIT2", "Away"})
@@ -641,13 +665,17 @@ func TestFileGoesAndComesBack(t *testing.T) {
 	}
 	rescan(t, s)
 	if got := s.TrackCount(); got != 1 {
-		t.Fatalf("%d tracks", got)
+		t.Fatalf("%d tracks listed, want the one still on disk", got)
 	}
-	if recent, _ := s.Recent(); len(recent) != 0 {
+	// Away, but still named: the history and the playlist keep it.
+	if recent, _ := s.Recent(); len(recent) != 1 || !recent[0].Unavailable {
 		t.Errorf("recent: %q", names(recent))
 	}
-	if ps, _ := s.Playlists(); ps[0].TrackCount != 0 {
+	if ps, _ := s.Playlists(); ps[0].TrackCount != 1 {
 		t.Errorf("playlist count: %d", ps[0].TrackCount)
+	}
+	if p, _ := s.Playlist(list.ID); len(p.Tracks) != 1 || p.Tracks[0].ID != away.ID {
+		t.Errorf("playlist tracks: %q", names(p.Tracks))
 	}
 
 	write(t, path, content)
@@ -682,11 +710,13 @@ func TestMoveAroundATrackAway(t *testing.T) {
 	if err := s.MovePlaylistTrack(list.ID, 0, 1); err != nil {
 		t.Fatal(err)
 	}
+	// The track whose file is away keeps its place among the others, so the
+	// move is around it: A past Away, and no further than the end.
 	p, _ := s.Playlist(list.ID)
-	if got := ids(p.Tracks); !slices.Equal(got, []string{c.ID, a.ID}) {
-		t.Errorf("listed %q, want C, A", got)
+	if got := ids(p.Tracks); !slices.Equal(got, []string{away.ID, a.ID, c.ID}) {
+		t.Errorf("listed %q, want Away, A, C", got)
 	}
-	if err := s.MovePlaylistTrack(list.ID, 0, 2); err == nil {
+	if err := s.MovePlaylistTrack(list.ID, 0, 3); err == nil {
 		t.Error("moved past the end of what it lists")
 	}
 }

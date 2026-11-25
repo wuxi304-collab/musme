@@ -9,7 +9,6 @@ import (
 	"io"
 	"io/fs"
 	"log"
-	"maps"
 	"math"
 	"net/http"
 	"os"
@@ -30,8 +29,10 @@ import (
 
 const (
 	// indexVersion changes when what's kept of a file does, for all of them to
-	// be read again.
-	indexVersion = 2
+	// be read again. 3 added track identity: a version 2 index is migrated in
+	// loadIndex, so that the likes and playlists that hang on the old IDs keep
+	// working.
+	indexVersion = 3
 	// scanBatch is how many newly read files make a scan show what it has.
 	scanBatch = 300
 	// indexEvery is how often a long scan saves what it has, for quitting not to
@@ -47,28 +48,56 @@ type indexFile struct {
 func (s *Source) indexPath() string { return filepath.Join(s.dir, "index.json") }
 func (s *Source) coverDir() string  { return filepath.Join(s.dir, "covers") }
 
-// loadIndex returns what the last scan found in the folders.
-func (s *Source) loadIndex(folders []string) []entry {
+// loadIndex returns what the last scan found in the folders, migrating an
+// older index rather than starting over: the likes and playlists that hang on
+// its IDs would not survive a fresh start.
+func (s *Source) loadIndex() []entry {
 	b, err := os.ReadFile(s.indexPath())
 	if err != nil {
 		return nil
 	}
 	var index indexFile
-	if err := json.Unmarshal(b, &index); err != nil || index.Version != indexVersion {
+	if err := json.Unmarshal(b, &index); err != nil {
 		return nil
 	}
-	return slices.DeleteFunc(index.Tracks, func(e entry) bool {
-		return !slices.ContainsFunc(folders, func(f string) bool { return within(e.Path, f) })
-	})
+	switch index.Version {
+	case indexVersion:
+		// As it is.
+	case 2:
+		// The old IDs were a hash of the path. They become the tracks'
+		// own, so nothing that names them has to change, and a copy of the
+		// old index is kept for going back.
+		index.Tracks = migrateFromV2(index.Tracks)
+		s.keepIndexBackup(b)
+		log.Printf("local: index migrated from version 2, %d tracks kept the IDs they had", len(index.Tracks))
+	default:
+		return nil
+	}
+	// Everything the index has is kept, whatever the folders are now. A track
+	// whose folder is unplugged, or was taken out of the library a moment
+	// ago, is not one whose identity may be thrown away: the scan marks it
+	// away, and it comes back with the same ID when its folder does.
+	return index.Tracks
 }
 
-func within(path, folder string) bool {
-	rel, err := filepath.Rel(folder, path)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+// keepIndexBackup writes the index as it was before migration, once, so that a
+// downgrade can find the IDs it knew.
+func (s *Source) keepIndexBackup(b []byte) {
+	path := s.indexPath() + ".v2.bak"
+	if _, err := os.Stat(path); err == nil {
+		return
+	}
+	if err := writeAtomic(path, b); err != nil {
+		log.Printf("local: keeping the old index: %v", err)
+	}
 }
 
-func (s *Source) saveIndex(entries map[string]entry) {
-	tracks := slices.Collect(maps.Values(entries))
+func (s *Source) saveIndex(entries map[string]entry, ghosts []entry) {
+	tracks := make([]entry, 0, len(entries)+len(ghosts))
+	for _, e := range entries {
+		tracks = append(tracks, e)
+	}
+	tracks = append(tracks, ghosts...)
 	slices.SortFunc(tracks, func(a, b entry) int { return strings.Compare(a.Path, b.Path) })
 	b, err := json.Marshal(indexFile{Version: indexVersion, Tracks: tracks})
 	if err == nil {
@@ -112,6 +141,9 @@ type found struct {
 	size    int64
 	mod     int64
 	sidecar string
+	// was is what the last scan knew of this path, ghost or not, for the
+	// file to keep its track's identity.
+	was *entry
 }
 
 func (s *Source) scan(ctx context.Context, gen int64, folders []string) {
@@ -124,6 +156,13 @@ func (s *Source) scan(ctx context.Context, gen int64, folders []string) {
 	// for it not to blink out of what's listed.
 	prev := s.cat.Load()
 	current := make(map[string]entry, len(files))
+	present := make(map[string]bool, len(files))
+	for _, f := range files {
+		present[f.path] = true
+	}
+	// The tracks whose files are not here, by the bytes they had: a file
+	// that turns up elsewhere with those bytes is one of them, moved.
+	claim := newClaim(ghostFileIDs(prev, present))
 	var fresh []found
 	sidecarMoved := false
 	covers := map[string]bool{}
@@ -131,8 +170,11 @@ func (s *Source) scan(ctx context.Context, gen int64, folders []string) {
 		old := prev.byPath[f.path]
 		if old != nil {
 			current[f.path] = old.entry
+			f.was = &old.entry
 		}
-		if old == nil || old.Size != f.size || old.Mod != f.mod || !coverKept(old.Cover, covers) {
+		// A file whose identity was never worked out is read again, which is
+		// what fills it in after a migration.
+		if old == nil || old.Size != f.size || old.Mod != f.mod || old.FileID == "" || !coverKept(old.Cover, covers) {
 			fresh = append(fresh, f)
 			continue
 		}
@@ -143,38 +185,50 @@ func (s *Source) scan(ctx context.Context, gen int64, folders []string) {
 			sidecarMoved = true
 		}
 	}
-	gone := len(current) < len(prev.items)
-	if gone || sidecarMoved {
-		s.publish(gen, current, false)
+	ghosts := newGhosts(prev, present, time.Now())
+	if len(ghosts) > 0 || sidecarMoved {
+		s.publishWithGhosts(gen, current, ghosts, false)
 	}
 
 	lastSave := time.Now()
 	read := 0
-	for e := range s.readFiles(ctx, fresh) {
+	for e := range s.readFiles(ctx, fresh, claim) {
 		current[e.Path] = e
 		read++
 		if read%scanBatch != 0 || ctx.Err() != nil {
 			continue
 		}
-		s.publish(gen, current, false)
+		s.publishWithGhosts(gen, current, ghosts, false)
 		if time.Since(lastSave) >= indexEvery {
-			s.saveIndex(current)
+			s.saveIndex(current, ghosts)
 			lastSave = time.Now()
 		}
 	}
 	if ctx.Err() != nil {
 		return
 	}
-	if gone || sidecarMoved || len(fresh) > 0 {
-		s.saveIndex(current)
+	if len(fresh) > 0 || len(ghosts) > 0 || sidecarMoved {
+		s.saveIndex(current, ghosts)
 	}
-	s.publish(gen, current, true)
+	identityReport(report{Adopted: claim.adopted, New: claim.created, Ghosts: len(ghosts)})
+	s.publishWithGhosts(gen, current, ghosts, true)
 }
 
 // publish makes the entries what's listed, and says so, unless a newer scan has
 // taken over. The last one of a scan ends it.
 func (s *Source) publish(gen int64, entries map[string]entry, last bool) {
-	cat := buildCatalog(slices.Collect(maps.Values(entries)))
+	s.publishWithGhosts(gen, entries, nil, last)
+}
+
+// publishWithGhosts is publish, with the tracks whose files are away kept
+// resolvable but unlisted.
+func (s *Source) publishWithGhosts(gen int64, entries map[string]entry, ghosts []entry, last bool) {
+	all := make([]entry, 0, len(entries)+len(ghosts))
+	for _, e := range entries {
+		all = append(all, e)
+	}
+	all = append(all, ghosts...)
+	cat := buildCatalog(all)
 	s.mu.Lock()
 	ok := gen == s.scanGen
 	if ok {
@@ -283,7 +337,7 @@ func sidecarRank(name string) int {
 
 // readFiles reads the files on a few goroutines, answering each as it's done.
 // The channel closes once all are read, or soon after ctx ends.
-func (s *Source) readFiles(ctx context.Context, files []found) <-chan entry {
+func (s *Source) readFiles(ctx context.Context, files []found, claim *claim) <-chan entry {
 	jobs := make(chan found)
 	out := make(chan entry)
 	go func() {
@@ -300,7 +354,7 @@ func (s *Source) readFiles(ctx context.Context, files []found) <-chan entry {
 	for range min(runtime.NumCPU(), 4) {
 		workers.Go(func() {
 			for f := range jobs {
-				if e, ok := s.readFile(f); ok {
+				if e, ok := s.readFile(f, claim); ok {
 					out <- e
 				}
 			}
@@ -314,7 +368,7 @@ func (s *Source) readFiles(ctx context.Context, files []found) <-chan entry {
 }
 
 // readFile reads what's known of a file, as far as there is any.
-func (s *Source) readFile(file found) (entry, bool) {
+func (s *Source) readFile(file found, claim *claim) (entry, bool) {
 	f, err := os.Open(file.path)
 	if err != nil {
 		return entry{}, false
@@ -365,6 +419,22 @@ func (s *Source) readFile(file found) (entry, bool) {
 	}
 	if t.picture != nil {
 		e.Cover = s.keepCover(t.picture)
+	}
+	// Which track this is, once the title and duration are known: the
+	// recording identity needs both.
+	e.SampleHash = sampleHash(f, file.size)
+	e.FileID = fileID(file.size, e.SampleHash)
+	e.RecordingID = recordingID(&e)
+	switch {
+	case file.was != nil && file.was.ID != "":
+		// The same path as before: the track keeps its ID whatever the file
+		// now holds, and a file that turns out to be a different recording
+		// is recorded as another version rather than merged silently.
+		carryIdentity(&e, file.was)
+	case claim.adopt(&e):
+		// A file that went, found here: its track follows it.
+	default:
+		claim.make(&e)
 	}
 	return e, true
 }

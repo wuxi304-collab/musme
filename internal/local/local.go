@@ -83,7 +83,7 @@ func New(dataDir string) *Source {
 			log.Printf("local: reading library: %v", err)
 		}
 	}
-	s.cat.Store(buildCatalog(s.loadIndex(s.lib.Folders)))
+	s.cat.Store(buildCatalog(s.loadIndex()))
 	return s
 }
 
@@ -347,7 +347,9 @@ func (s *Source) Like(id string, on bool) error {
 // LikeEpisode: files on disk are no podcasts.
 func (s *Source) LikeEpisode(string, bool) error { return music.ErrUnsupported }
 
-// Recent answers the tracks played last, those no longer on disk left out.
+// Recent answers the tracks played last. One whose file is away keeps its
+// place, marked unavailable, so that history does not lose a song because a
+// folder is unplugged for a while.
 func (s *Source) Recent() ([]music.Track, error) {
 	s.mu.RLock()
 	ids := slices.Clone(s.lib.Recent)

@@ -16,6 +16,10 @@ import (
 
 // entry is what's known of a file, as index.json keeps it.
 type entry struct {
+	// identity says which track this is, and is kept across scans and across
+	// the file moving: see identity.go.
+	identity
+
 	Path string `json:"path"`
 	Size int64  `json:"size"`
 	Mod  int64  `json:"mod"` // in nanoseconds since 1970
@@ -34,6 +38,14 @@ type entry struct {
 
 	Gain float64 `json:"gain,omitempty"`
 	Peak float64 `json:"peak,omitempty"`
+
+	// Ghost says the file is not where it was: it may be on a folder that is
+	// unplugged, or gone for good. Its track keeps its ID, so that likes,
+	// playlists and history still name it, and it is listed nowhere.
+	Ghost bool `json:"ghost,omitempty"`
+	// Gone is when it was last seen, in nanoseconds since 1970, for dropping
+	// the oldest ghosts when there are too many.
+	Gone int64 `json:"gone,omitempty"`
 }
 
 func (e *entry) image() string { return cmp.Or(e.Cover, e.Sidecar) }
@@ -126,7 +138,16 @@ func buildCatalog(entries []entry) *catalog {
 	slices.SortFunc(sorted, func(a, b entry) int { return cmp.Compare(a.Path, b.Path) })
 
 	for i := range sorted {
-		it := &item{entry: sorted[i], id: makeID("track", sorted[i].Path)}
+		it := &item{entry: sorted[i], id: sorted[i].ID}
+		if it.Ghost {
+			// A track whose file is away is still resolvable, so that likes
+			// and playlists keep naming it, but it is listed nowhere. It
+			// keeps its path too: a file that comes back there is it again,
+			// and takes its ID back rather than being a new track.
+			c.byID[it.id] = it
+			c.byPath[it.Path] = it
+			continue
+		}
 		if img := it.image(); img != "" {
 			it.imageURL = music.FileURL(img)
 		}
@@ -265,9 +286,10 @@ func (al *album) public() music.Album {
 }
 
 // public is the track as it's answered. Its picture is the album's if it has
-// none of its own, and it has one without an album too.
+// none of its own, and it has one without an album too. A track whose file is
+// away says so, rather than vanishing from what a playlist names.
 func (it *item) public() music.Track {
-	t := music.Track{ID: it.id, Source: ID, Name: it.Title, Artists: it.artists, Duration: it.Duration}
+	t := music.Track{ID: it.id, Source: ID, Name: it.Title, Artists: it.artists, Duration: it.Duration, Unavailable: it.Ghost}
 	if it.album != nil {
 		t.Album = it.album.public()
 	}

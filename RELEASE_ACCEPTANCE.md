@@ -205,7 +205,34 @@ underruns over 19 samples.
 
 ## 4. G3 — Stable track identity
 
-Not started. All six migration scenarios NOT_TESTED.
+Full evidence, the identity model and the migration's rollback in
+[`TRACK_ID_MIGRATION.md`](TRACK_ID_MIGRATION.md). A track's ID used to be a hash
+of its path; it is now a random 128-bit ID kept in the index, and the path is
+only where the bytes happen to be.
+
+| Item | Verdict | Evidence |
+| --- | --- | --- |
+| Persistent Track UUID, not a path hash | PASS | `TestStableIDs`: 32 hex characters, stable across rescan and restart |
+| Logical / recording / file / sample / PCM / fingerprint kept apart | PASS | `identity` struct; `ContentHash`, `PCMHash`, `Fingerprint` reserved and documented as not computed |
+| Favourite survives a rename | PASS | `TestLikeSurvivesRename` |
+| Playlist survives a move | PASS | `TestPlaylistSurvivesMove`, across folders |
+| Logical ID survives a metadata change | PASS | `TestIDSurvivesMetadataChange`; counted as `RecordingVersion` |
+| Same-name different recordings stay distinct | PASS | `TestSameNameDifferentRecordingsStayApart` |
+| Temporarily offline track keeps its history | PASS | `TestOfflineTrackKeepsHistory`; ghost, `Unavailable` |
+| Migration of old path IDs | PASS | `TestMigrationFromPathIDs`; real index: 300 of 300 kept their IDs in 0.52 s |
+| Migration failure can be fully rolled back | PASS | `index.json.v2.bak` + `legacyId`; restore-and-reopen half of the same test |
+| Existing favourites, playlists, history, session, lyric cache | PASS | All named IDs already, so none needed rewriting; `library.json` untouched |
+| No SQLite introduced | PASS | JSON index; the existing persistence was enough |
+| Incremental indexing | PASS | Only files whose size, mtime or identity changed are read |
+| File-move and rename recovery | PASS | By `FileID` + `RecordingID`, each away track adoptable once |
+| No automatic merge of different recordings | PASS | `claim.adopt` refuses unless both match |
+| Real music library untouched | PASS | `MUSME_REAL_LIBRARY`: 300 tracks, 827 files, size and mtime unchanged |
+| Ghost cap (2000, newest kept) | PASS by inspection | `pruneGhosts`; no test, by choice |
+
+Tests repeated with `-count=5` to rule out flakiness: `ok 1.665s`. Three existing
+tests encoded the old contract — a vanished file leaving playlists, likes and
+history — and were updated to the requirement that a track whose file is away
+keeps its place.
 
 ---
 
@@ -237,7 +264,7 @@ Not started. All items NOT_TESTED.
 | Windows build succeeds | PASS (G0, §1.2; rebuilt at G1 as 1.0.3-dev) |
 | Playback state machine and output chain verified | PASS (§2) |
 | Audio device selection and anomaly recovery verified | PARTIAL — selection, persistence and fallback PASS; switching, hot-plug and default-change NOT_TESTED (§3) |
-| Track ID migration and rollback verified | NOT_TESTED |
+| Track ID migration and rollback verified | PASS (§4 — 300/300 on the real index, rollback tested) |
 | Credential secure storage verified | NOT_TESTED |
 | Zero unauthorized modification of music files | PASS (G0, §1.5 — 827 files unchanged; G1 ran read-only too) |
 | Audible playback verified | **NOT_TESTED** (§2.1) |
