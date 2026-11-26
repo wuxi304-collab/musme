@@ -94,8 +94,9 @@ func spaceWords(shapes []wordShape, widths []float32, gap float32) {
 func (a *app) stage(c *ui.Context, tr *music.Track, accent ui.Color) {
 	pl := a.pl
 	lines, loaded := pl.Lyrics()
+	lines = a.lyricsForDisplay(lines)
 	w, h := c.Size()
-	f := min(64, max(36, w*0.045))
+	f := min(64, max(36, w*0.045)) * float32(lyricsReadingSize(a.settings.LyricsSize)) / 30
 	box := ui.Box(c.Key("stage")).Grow(1)
 	a.npRise(box, 1)
 	// In a quiet part a hot comment takes the middle, the lyrics nearly
@@ -114,11 +115,11 @@ func (a *app) stage(c *ui.Context, tr *music.Track, accent ui.Color) {
 		})
 		return
 	}
-	pos := pl.Position()
+	pos := a.shiftedLyricTime(pl.Position())
 	cur := lyrics.Index(lines, pos)
 	// Under a hot comment there is nothing to move: the quiet asks for
 	// the frame where it ends.
-	if pl.Playing() && !(quiet && dim > 0.98) {
+	if pl.Playing() && !a.reducedMotion(c) && !(quiet && dim > 0.98) {
 		// Tilt shows a part of a line a little before it is sung.
 		lead := 80 * time.Millisecond
 		if a.settings.StageStyle == "tilt" {
@@ -212,6 +213,11 @@ func (a *app) stageLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, w, 
 	shapes := stageShapes(c, l, f)
 	// Where the line sits: to one side or the middle, a little up or down.
 	justify := []ui.Align{ui.Start, ui.Center, ui.End}[int(seed)%3]
+	if a.settings.LyricsAlign == "center" {
+		justify = ui.Center
+	} else if a.settings.LyricsAlign == "start" {
+		justify = ui.Start
+	}
 	lift := []float32{-0.14, 0, 0.12}[int(seed*2)%3] * h
 
 	ui.Row(c.Key(l.At)).Absolute().Top(0).Left(0).Right(0).Bottom(0).Padding(0, w*0.1).
@@ -271,7 +277,7 @@ func (a *app) stageWord(c *ui.Context, word lyrics.Word, s wordShape, pos time.D
 				TextColor(accent.Alpha(0.85 * glow)).Blur(f * 0.2).PassThrough()
 		}
 	})
-	if a.settings.StageSparks {
+	if a.sparksEnabled(c) {
 		stageSparks(box, float32((pos - word.Start).Seconds()), float64(word.Start/time.Millisecond), s.last, accent)
 	}
 }

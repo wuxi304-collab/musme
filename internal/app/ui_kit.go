@@ -114,8 +114,26 @@ func applyDesignTheme(c *ui.Context, t *ui.Theme, p palette) {
 	c.SetTheme(t)
 }
 
-var motionHover = ui.Animation{Duration: 120 * time.Millisecond}
-var motionSelect = ui.Animation{Duration: 160 * time.Millisecond}
+var (
+	motionHover  = ui.Animation{Duration: 120 * time.Millisecond}
+	motionSelect = ui.Animation{Duration: 160 * time.Millisecond}
+)
+
+func (a *app) reducedMotion(c *ui.Context) bool {
+	return c.Preferences().ReduceMotion || a.settings.LowPower
+}
+
+func (a *app) fogEnabled(c *ui.Context) bool {
+	return a.settings.Fog && !a.reducedMotion(c)
+}
+
+func (a *app) smokeEnabled(c *ui.Context) bool {
+	return a.settings.Smoke && !a.reducedMotion(c)
+}
+
+func (a *app) sparksEnabled(c *ui.Context) bool {
+	return a.settings.StageSparks && !a.reducedMotion(c)
+}
 
 // iconButton is a borderless button showing an icon, which a soft circle
 // marks under the pointer and which gives a little as it is pressed.

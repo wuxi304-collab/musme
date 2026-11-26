@@ -1,6 +1,6 @@
 # musme Design & Experience — Feature Matrix
 
-**Status:** D0 capability inventory with D1/D2 implementation evidence. Design-iteration work is not marked complete until its code and runtime checks pass.
+**Status:** D0 capability inventory with D1–D3 implementation evidence. Design-iteration work is not marked complete until its code and runtime checks pass.
 
 ## 1. Reading the matrix
 
@@ -41,9 +41,11 @@
 | QRC / Folia / enhanced LRC / TTML | Yes | `RELEASE_ACCEPTANCE.md` §1.4 and lyric tests | Reuse existing parsers | Do not build a second parser |
 | Bilingual lyrics | Yes | Existing parser tests | Original/translation toggle | Mark unavailable if source lacks translation |
 | Timed seek | Yes | Existing player clock and parser | Click valid timestamp, immediate relocation | Untimed text must not seek |
-| Per-word timing | Optional | Parser support exists for supported sources | Use only real word timestamps | Fall back to per-line; never synthesize timing |
-| Offset | Yes | Existing lyric offset capability | Persist app-level offset by default | Do not modify music files without authorization |
-| Sidecar/tag editing | Optional | Existing capability must be verified in code | Draft, undo, preview and explicit write authorization | Keep read-only if safe editing is not implemented |
+| Per-word timing | Optional | D3 parser support exists for supported sources | D3 uses only real word timestamps | Fall back to per-line; never synthesize timing |
+| Offset | Yes | Existing lyric offset capability | D3 persists app-level offset and applies it to pane/stage lyric clocks | Do not modify music files without authorization |
+| Sidecar/tag editing | Optional | No writer is implemented in this iteration | Remain unavailable; draft explicitly says memory only | Do not simulate a file write or modify real music files |
+| Reading size / alignment | Yes | D3 persisted settings and rendered lyric geometry test | Small/Medium/Large and Automatic/Left/Center | Keep the previous readable default; do not claim the control works without rendered geometry |
+| In-memory draft | Yes | D3 preview/apply/discard/undo/audition tests | Session-only edits keyed by source and stable track ID | Never write a sidecar or audio tag without separate authorization |
 | Instrumental / missing distinction | Yes | Parser/model states need UI mapping | Separate empty and instrumental states | Do not show a generic error or fake lyrics |
 
 ## 5. Vault / audit
@@ -78,9 +80,9 @@
 | Cover-to-stage | Yes | Existing playback stage | 320 ms reversible transition | No positional animation under reduced motion |
 | Real audio-reactive visual | Optional | No safe UI sampling point confirmed | Only real PCM, bounded and off audio thread | Static progress plus “not implemented” |
 | Smoke progress / smoke background | Optional | Existing three Lab toggles | Preserve persisted compatibility, default off | Do not silently remove user settings |
-| Economy mode | Yes | Settings model to verify | Lower animation rate/stop nonessential effects | Reduced motion remains mandatory |
-| Lab preview | Yes | Existing Lab is toggle-only | Real setting preview; synthetic content marked Demo | Do not send fake state to player |
-| Restore defaults | Yes | Settings reset behavior to verify | Reset experimental settings only | Never reset security/infrastructure controls |
+| Economy mode | Yes | D3 Energy Saver setting and reduced-motion frame test | Stop fog, smoke, sparks and cover morphs; playback/seeking continue | Reduced motion remains mandatory |
+| Lab preview | Yes | D3 Demo preview, compact geometry test and screenshots | Synthetic content marked Demo; preview-first below 820 px | Do not send fake state to player |
+| Restore defaults | Yes | D3 scoped-reset behavior test | Reset visual/lyric Lab settings only | Never reset volume, device, offset, security or source settings |
 | Stable ID / secret / source verification toggles | No | Security mechanisms already implemented | Read-only status in relevant pages | Must not become disableable experiments |
 
 ## 8. Security and release constraints

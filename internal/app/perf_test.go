@@ -80,6 +80,24 @@ func TestNowPlayingFrameBudget(t *testing.T) {
 	}
 }
 
+// Energy Saver and the desktop reduced-motion preference stop decorative stage frames.
+func TestReducedMotionStopsStageFrames(t *testing.T) {
+	for _, energySaver := range []bool{false, true} {
+		a, tt, _ := playingApp()
+		a.nowPlaying, a.npPane = true, paneStage
+		a.settings.Smoke, a.settings.Fog, a.settings.GrowFromCover = true, true, true
+		a.settings.StageSparks, a.settings.LowPower = true, energySaver
+		if !energySaver {
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+		}
+		settled(tt)
+		tt.Advance(2 * time.Second)
+		if tt.FramePending() {
+			t.Errorf("energySaver=%v: reduced-motion stage still asks for frames", energySaver)
+		}
+	}
+}
+
 // Home with a source's own page, its feature card at rest while nothing plays,
 // asks for no frames once shown.
 func TestHomeFrameBudget(t *testing.T) {

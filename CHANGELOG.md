@@ -16,6 +16,8 @@ Not a stable release. It becomes `1.0.3` only when every gate in
 - pprof and runtime-metric hooks, large-index benchmarks and a goroutine-leak test; no product behaviour changed for a number (`PERFORMANCE_PROFILE.md`).
 - Lyric source, format and match-failure reason in the view, a global time offset, and an original/translation toggle. The 1.0.2 parsers are unchanged behind `*Info` wrappers (`PLAYBACK_VALIDATION.md` §8).
 - Listening Home with real continue-listening transport, recent/playlist shelves, local-index status and compact-layout controls; native Signal shows only declared or measured playback fields and opens the existing output settings (`UI_REGRESSION.md` §8).
+- Lyrics reading size/alignment, a global-offset control, and session-only lyric drafts with undo, difference preview, audition, apply and discard. Drafts never write sidecars or audio tags, and edited lines clear stale word timing (`UI_REGRESSION.md` §9).
+- musme Lab now has a clearly labeled synthetic Demo preview, Energy Saver, responsive preview-first compact layout and a reset scoped to visual/lyric experiments. Motion rules are recorded in `MOTION_PROFILE.md`.
 
 ### Fixed
 
@@ -26,12 +28,17 @@ Not a stable release. It becomes `1.0.3` only when every gate in
 - The updater plugin is no longer loaded for a build with no signed feed, and the plugin check timestamp is written when the check finishes.
 - Signal no longer reports device/PCM counters before decoding or applies them to remote playback; source container/quality remain source-declared rather than inferred from a suffix.
 - Home recent-card clicks now perform their real play action, and Signal/volume popovers no longer remain open over one another.
+- Lyric draft edits are detected against the last committed value rather than the live text binding, so preview/apply now see real changes.
+- Edit Current Line closes Lyrics Tools before opening the draft, preventing one modal from covering the other's controls.
+- The narrow Lab layout keeps its Demo preview and reset button in the first screen instead of burying them below all controls.
+- A lyric draft left open across a track change can no longer apply or discard over the new track's lyrics.
+- Undo after applying a draft now synchronizes playback, reverting an applied edit to the original can be applied again, and discard/reopen no longer leaves an unusable edit map.
 
 ### Notes
 
 - Version stays `1.0.3-dev`: the endpoint meter proves samples entered the mix, not that a speaker was heard. Manual acceptance steps are in `PLAYBACK_VALIDATION.md` §6.
 - The installed 1.0.1 was not overwritten; this build was generated as a separate artifact.
-- D2 visual evidence is headless Tester output at 1440×900 and 900×700 logical px. Native DPI, GPU, hot-plug and audible checks remain **NOT_TESTED**; the version remains `1.0.3-dev`.
+- D2/D3 visual evidence is headless Tester output at 1440×900, 1180×780, 1000×800, 900×700 and 640×800 logical px. Native DPI, GPU, hot-plug and audible checks remain **NOT_TESTED**; the version remains `1.0.3-dev`.
 
 ## [1.0.2] - 2026-11-25
 

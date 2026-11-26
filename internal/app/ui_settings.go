@@ -281,6 +281,10 @@ func (a *app) settingsFinds(sec settingsSection, query string) bool {
 // settingsGroup draws a section's rows, those a search finds if there is one,
 // under its title if it has one.
 func (a *app) settingsGroup(c *ui.Context, p palette, sec settingsSection, title, query string) {
+	if sec.id == "experiments" && query == "" {
+		a.labSettings(c, p)
+		return
+	}
 	if title != "" {
 		ui.Text(c, title).FontSize(12).FontWeight(600).TextColor(p.muted).Margin(14, 4, 4, 4)
 	}
@@ -560,22 +564,8 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 		add("podcasts", T("Podcasts"), iconPodcast, func(row settingsRow, block settingsBlock) { a.captionSettings(row, c) })
 	}
 
-	add("experiments", T("Experiments"), iconFlask, func(row settingsRow, block settingsBlock) {
-		row(T("Smoke on the Progress Bar"), T("The progress bar turns into a light trailing smoke, moving with the music. Uses a little more power."), func() {
-			if ui.Switch(c.Key("smoke"), &s.Smoke).Label(T("Smoke on the Progress Bar")).Changed() {
-				a.changed()
-			}
-		})
-		row(T("Fog Backdrop"), T("Now Playing's backdrop turns into fog in the cover's colors, rising with the bass. Still being polished; uses a little more power."), func() {
-			if ui.Switch(c.Key("fog"), &s.Fog).Label(T("Fog Backdrop")).Changed() {
-				a.changed()
-			}
-		})
-		row(T("Grow From the Cover"), T("Now Playing opens out of the cover in the player bar and shrinks back into it, rather than sliding up from the bottom"), func() {
-			if ui.Switch(c.Key("grow-from-cover"), &s.GrowFromCover).Label(T("Grow From the Cover")).Changed() {
-				a.changed()
-			}
-		})
+	add("experiments", T("musme Lab"), iconFlask, func(row settingsRow, block settingsBlock) {
+		a.labRows(c, row, block)
 	})
 
 	add("library", T("Library Audit"), iconAlbum, func(row settingsRow, block settingsBlock) {

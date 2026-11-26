@@ -51,6 +51,12 @@ type settings struct {
 	// LyricsTranslationOnly shows the translation where the original would
 	// be, for someone reading along in another language.
 	LyricsTranslationOnly bool `json:"lyricsTranslationOnly,omitempty"`
+	// LyricsSize is the reading size of timed lyrics in logical pixels.
+	LyricsSize int `json:"lyricsSize,omitempty"`
+	// LyricsAlign is start or center, for timed lyrics and the stage.
+	LyricsAlign string `json:"lyricsAlign,omitempty"`
+	// LowPower pauses decorative audio-reactive effects and cover morphs.
+	LowPower bool `json:"lowPower,omitempty"`
 	// AudioDevice is the ID of the output to play to, or empty for the
 	// system's default. It is kept across restarts, and a device that has
 	// gone falls back to the default rather than playing nothing.
@@ -102,7 +108,21 @@ type settings struct {
 }
 
 func defaultSettings() settings {
-	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", Appearance: "system", Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048}
+	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", Appearance: "system", Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, LyricsSize: 30}
+}
+
+func lyricsReadingSize(size int) int {
+	if size == 0 {
+		return 30
+	}
+	return min(44, max(22, size))
+}
+
+func resetLabSettings(s *settings) {
+	s.Smoke, s.Fog, s.GrowFromCover, s.StageSparks = false, false, false, false
+	s.StageStyle, s.LowPower = "", false
+	s.LyricsSize, s.LyricsAlign = 30, ""
+	s.LyricsTranslationOnly = false
 }
 
 func settingsPath() (string, error) {

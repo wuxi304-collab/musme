@@ -59,13 +59,14 @@ A 200% DPI run is required when the host can emulate it; otherwise record **NOT_
 | Signal truthfulness | Open quality with known and unknown fields | Known values shown; missing values read Unknown | AUTOMATED PASS — pre-decode, measured, remote and visible-field tests; native DPI/audio NOT_TESTED |
 | Output selection | Click Signal → Output Settings | Existing Settings → Playback endpoint selector opens | AUTOMATED PASS — real click sets playback settings route; native window NOT_TESTED |
 | Lyrics seek | Click a valid lyric timestamp | Player seeks and current line relocates immediately | NOT_TESTED |
-| Lyrics fallback | Use untimed/instrumental lyrics | No invented per-word timing; correct empty/instrumental state | NOT_TESTED |
+| Lyrics fallback | Edit a word-timed line | Edited line uses line timing; original word timings remain unchanged | AUTOMATED PASS — `TestLyricDraftClearsWordTiming`, `-count=5`; native NOT_TESTED |
+| Lyric draft | Edit, preview, audition, undo, apply and discard | Preview leaves player copy untouched; apply/discard remain in memory; audition seeks | AUTOMATED PASS — D3 draft/tools tests, `-count=5`; no file/tag writer |
 | Vault filter | Click an audit metric | Filtered list matches the metric definition | NOT_TESTED |
 | Command palette | Ctrl+K, type, arrows, Enter, Escape | Real local action runs; Escape restores focus | NOT_TESTED |
 | Lab persistence | Toggle, restart isolated app | Value persists and takes effect without touching audio files | NOT_TESTED |
-| Lab rollback | Restore defaults | Only documented experimental settings reset | NOT_TESTED |
-| Compact width | Resize below 960 px | No page-level horizontal overflow; required controls remain | AUTOMATED PASS — 900×700 Home/Signal geometry and actions; native resize NOT_TESTED |
-| Reduced motion | Enable OS reduce motion | Nonessential movement stops immediately | NOT_TESTED |
+| Lab rollback | Restore defaults | Only documented experimental settings reset | AUTOMATED PASS — volume/device/offset preserved, `-count=5`; restart persistence NOT_TESTED |
+| Compact width | Resize below 960 px | No page-level horizontal overflow; required controls remain | AUTOMATED PASS — 900×700 Home/Signal and 640×800 preview-first Lab; native resize NOT_TESTED |
+| Reduced motion | Enable OS reduce motion or Energy Saver | Nonessential stage movement and frame requests stop | AUTOMATED PASS — `TestReducedMotionStopsStageFrames`, `-count=5`; other native surfaces remain D5 |
 
 ## 5. Layout and accessibility gates
 
@@ -128,6 +129,31 @@ The old long-Home fixtures stopped overflowing when playlists became one horizon
 
 D2 screenshots are deterministic headless MyGo Tester frames at 1440×900 and 900×700 logical px, using generated test data. They are not native Windows DPI captures and do not prove audible playback, GPU behavior, hot-plug recovery or the D5 runtime matrix.
 
-## 9. Test authorship rules
+## 9. D3 lyrics, Lab and motion verification
+
+| Check | Result | Evidence |
+|---|---|---|
+| Draft preview/apply/discard use only in-memory player lyrics | PASS — `-count=5` | `TestLyricDraftPreviewApplyDiscard` |
+| Real draft text input reaches edits and preview without changing player copy | PASS — `-count=5` | `TestLyricDraftTextInputReachesPreview` |
+| A stale draft cannot apply or discard over a new track | PASS — `-count=5` | `TestLyricDraftDoesNotCrossTracks` |
+| Undo after apply synchronizes draft and playback; an applied edit can be reverted to original | PASS — `-count=5` | `TestLyricDraftUndoRestoresAppliedPlayback`, `TestLyricDraftCanApplyOriginalAfterEdit` |
+| Discard and reopen leaves a usable edit map | PASS — `-count=5` | `TestLyricDraftCanEditAfterDiscard` |
+| Edited lines clear stale word timing without mutating the source copy | PASS — `-count=5` | `TestLyricDraftClearsWordTiming` |
+| Tools open from Lyrics; Edit Current Line opens one modal; Audition seeks | PASS — `-count=5` | `TestLyricToolsOpenAndAudition` |
+| Reading size changes real lyric-row geometry; center alignment is applied | PASS — `-count=5` | `TestLyricReadingStyleChangesRendering` |
+| Lab Energy Saver disables decorative controls; scoped reset preserves playback/safety settings | PASS — `-count=5` | `TestLabSwitchAndScopedReset` |
+| Lab Demo preview and reset are visible in the first screen at 780 and 640 px widths | PASS — geometry assertion and inspected frames | `design-evidence/d3/d3-lab-narrow-{light,dark}.png` |
+| OS Reduce Motion and Energy Saver stop pending decorative stage frames | PASS — `-count=5` | `TestReducedMotionStopsStageFrames`; `MOTION_PROFILE.md` |
+| Lyrics / Stage / Lab / Draft visual matrix | PASS — 11 deterministic headless frames inspected | `design-evidence/d3/` |
+| English/Chinese catalog completeness | PASS | `go test ./internal/i18n` |
+| Full internal suite | PASS — 9 packages | `go test ./internal/...`; app 47.683 s in this run |
+| MyGo stored-value/goroutine checks | PASS | `go tool mygo vet .` |
+| Windows development build | PASS — `1.0.3-dev` | `build/windows-amd64/musme.exe`; SHA-256 `252c6d21952485e409abab3aa383afd7dedc23864dcdb66eea11d794d379e333` |
+
+The first D3 frame pass exposed two evidence/layout defects: the dark narrow Lab frame overwrote the light filename, and the 640 px Lab preview fell below the first screen. The generator now writes distinct narrow light/dark files, and the compact layout places the Demo preview and scoped reset before the controls. The draft frame also uses the real edit path so its difference preview is populated.
+
+D3 screenshots are headless MyGo Tester output at 1180×780, 1000×800, 900×700 and 640×800 logical px with synthetic data. They do not prove native DPI, GPU behavior, audible playback, hot-plug recovery or persistence across an app restart. The draft never writes a lyrics sidecar or audio tag.
+
+## 10. Test authorship rules
 
 Follow `AGENTS.md`: tests cover behavior that can break, not labels or static row order. UI tests use `ui.NewTester`, `newTestApp`, real model actions and accessibility labels. New UI tests run with `-count=5`; a flaky test is fixed or removed, not retried into a green result.

@@ -16,7 +16,7 @@ var white = ui.RGB(255, 255, 255)
 // npSpring is how Now Playing comes and goes, sliding or growing out of the
 // player bar's cover and shrinking back into it, and how it springs back
 // from a pull too short to close it.
-var npSpring = ui.SpringOptions{Duration: 340 * time.Millisecond}
+var npSpring = ui.SpringOptions{Duration: 320 * time.Millisecond}
 
 // npFade is how Now Playing comes and goes while the desktop asks for less
 // motion: it fades, in place.
@@ -68,7 +68,7 @@ func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 	layer := ui.Box(c.Key("now-playing-layer")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
 	// Unless it grows out of the cover, an experiment, it slides up, or
 	// with less motion only fades.
-	reduce := c.Preferences().ReduceMotion
+	reduce := a.reducedMotion(c)
 	a.npStill = reduce || !a.settings.GrowFromCover
 	slide := a.npStill && !reduce
 	spring := npSpring
@@ -285,6 +285,7 @@ func (a *app) nowPlayingView(c *ui.Context) {
 
 func (a *app) nowPlayingBody(c *ui.Context, tr *music.Track, art *artwork, accent ui.Color, w, h float32, pointerIn bool) {
 	pl := a.pl
+	a.lyricToolsDialog(c)
 	a.commentsFor(tr)
 	// An episode has what it is about and its captions in place of lyrics; a
 	// song, lyrics in place of those. Comments are for a source that has them.
@@ -326,6 +327,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *music.Track, art *artwork, accen
 			a.npRise(reveal(npTabsRow(c, w), pointerIn), 0).Children(func() {
 				a.paneTabs(c)
 				a.stageStyleButton(c)
+				a.lyricToolsButton(c)
 			})
 			a.stage(c, tr, accent)
 			a.stageBar(c, tr, art, accent)
@@ -620,6 +622,7 @@ func (a *app) paneTab(c *ui.Context, i int, label string) {
 func (a *app) lyricsPane(c *ui.Context, tr *music.Track, h float32) {
 	pl := a.pl
 	lines, loaded := pl.Lyrics()
+	lines = a.lyricsForDisplay(lines)
 	if len(lines) == 0 {
 		col := ui.Column(c).Grow(1)
 		if loaded {
@@ -658,7 +661,7 @@ func (a *app) lyricsPane(c *ui.Context, tr *music.Track, h float32) {
 		scroll.Invisible()
 	}
 	defer a.quietCard(c, dim, h*0.18)
-	a.timedLines(c, scroll, lines, pos, cur, lag, linesStyle{size: 30, weight: 800, lineHeight: 1.25, quiet: quiet}, nil)
+	a.timedLines(c, scroll, lines, pos, cur, lag, a.lyricsLineStyle(quiet), nil)
 }
 
 // lyricHead shows what the words are, where they came from, and what the
@@ -676,6 +679,7 @@ func (a *app) lyricHead(c *ui.Context, lines []lyrics.Line, loaded bool) {
 	}
 	ui.Row(c.Key("lyric-head")).Padding(0, 12, 6, 12).AlignItems(ui.Center).Children(func() {
 		ui.Column(c).Grow(1).Children(func() { a.lyricCaption(c, a.pl.LyricsInfo()) })
+		a.lyricToolsButton(c)
 		a.lyricToggle(c, hasTranslation)
 	})
 }
@@ -687,6 +691,21 @@ type linesStyle struct {
 	weight     int
 	lineHeight float32
 	quiet      bool
+	align      ui.Align
+}
+
+func (a *app) lyricsLineStyle(quiet bool) linesStyle {
+	align := ui.Start
+	if a.settings.LyricsAlign == "center" {
+		align = ui.Center
+	}
+	return linesStyle{
+		size:       float32(lyricsReadingSize(a.settings.LyricsSize)),
+		weight:     800,
+		lineHeight: 1.25,
+		quiet:      quiet,
+		align:      align,
+	}
 }
 
 // timedLines fills scroll with lines that follow the track playing at
@@ -703,7 +722,7 @@ func (a *app) timedLines(c *ui.Context, scroll ui.Element, lines []lyrics.Line, 
 	scroll.Children(func() {
 		ui.Column(c).Gap(6).Translate(0, -lag).Children(func() {
 			for i, l := range lines {
-				line := ui.ButtonBase(c.Key(i)).Column().AlignItems(ui.Start).Padding(10, 12).Radius(12).Gap(6).FocusRing(false).Label(l.Text)
+				line := ui.ButtonBase(c.Key(i)).Column().AlignItems(st.align).Padding(10, 12).Radius(12).Gap(6).FocusRing(false).Label(l.Text)
 				on := i == cur
 				alpha := float32(0.28)
 				if on {
@@ -726,7 +745,7 @@ func (a *app) timedLines(c *ui.Context, scroll ui.Element, lines []lyrics.Line, 
 				line.Children(func() {
 					// The line fades as a pose, in frames that only paint, rather
 					// than building the view at the display's rate as it does.
-					text := ui.Column(c).AlignItems(ui.Start).Gap(6)
+					text := ui.Column(c).AlignItems(st.align).Gap(6)
 					text.AnimatePose(ui.Pose{Fade: 1 - alpha}, ui.Animation{Duration: 380 * time.Millisecond})
 					text.Children(func() {
 						// Reading along in another language: the translation

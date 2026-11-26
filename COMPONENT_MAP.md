@@ -1,6 +1,6 @@
 # musme Design & Experience — Component Map
 
-**Status:** D0 audit and D1/D2 implementation recorded; D3–D5 remain pending.
+**Status:** D0 audit and D1–D3 implementation recorded; D4–D5 remain pending.
 
 ## 1. Root and identity
 
@@ -37,8 +37,11 @@
 | Volume and device | `internal/app/ui_player.go:180`; `ui_settings.go:459` | Volume remains independent; Signal's Output Settings action opens the existing real endpoint selector |
 | Playback metrics | `internal/player/metrics.go:60–149`; `internal/app/ui_signal.go:38` | D2 source of Signal fields; missing values remain Unknown; remote playback does not claim local measurements |
 | Spectrum | `internal/player/stream.go:660–803` | Reuse real 1024-point FFT; never synthesize activity |
-| Now Playing | `internal/app/ui_nowplaying.go` | D3 preserves morph/throw/reduced-motion path and player clock |
-| Lyrics timeline | `internal/app/ui_nowplaying.go` | Reuse parsers and valid timestamp seek only |
+| Now Playing | `internal/app/ui_nowplaying.go` | D3 preserves morph/throw/reduced-motion path and player clock; Energy Saver stops decorative work |
+| Lyrics timeline | `internal/app/ui_nowplaying.go`; `ui_stage.go` | Reuse parsers and valid timestamp seek only; reading size/alignment and global offset affect both panes |
+| Lyrics tools / draft | `internal/app/ui_lyrictools.go` | D3 session-only edit, undo, preview, audition, apply and discard; no file/tag writer |
+| Lab preview | `internal/app/ui_lab.go`; `ui_settings.go` | D3 synthetic Demo preview, responsive preview-first layout below 820 px, scoped reset |
+| Motion policy | `internal/app/ui_kit.go`; `MOTION_PROFILE.md` | OS Reduce Motion or Energy Saver stops fog, smoke, sparks and cover morphs |
 | Queue | `internal/app/ui_nowplaying.go` | D4 actions must call real player APIs or remain unavailable |
 | Quality badge | `internal/app/ui_nowplaying.go:547–553` | D2 removes extension-based lossless inference |
 
@@ -50,8 +53,8 @@
 | Signal inspector | `internal/app/ui_signal.go:38`, `:168`; `player.Metrics`, actual output enumeration | D2 implemented: known fields only, local/remote separation and real Settings route |
 | Vault | Existing local index/audit readers; read-only | D4 |
 | Lens | Existing search model and routes; local actions only | D4 |
-| Lab preview | Persisted experimental settings and actual visual components | D3 |
-| Motion policy | `DESIGN_SYSTEM.md` §8 and native preferences | D1/D3/D5 |
+| Lab preview | Persisted experimental settings and actual visual components | D3 implemented: synthetic Demo state only; preview-first compact layout |
+| Motion policy | `DESIGN_SYSTEM.md` §8 and native preferences | D3 implemented; documented in `MOTION_PROFILE.md`, runtime DPI/performance acceptance remains D5 |
 
 ## 5. Screenshot mapping
 
@@ -63,6 +66,10 @@
 | Kit `references/*.png` | Supplied visual references | Reference only; not runtime evidence or asset source |
 | `design-evidence/d2/d2-home-{light,dark,narrow}.png` | Listening Home in headless MyGo Tester | D2 1440×900 light/dark and 900×700 narrow; generated test data, not native DPI evidence |
 | `design-evidence/d2/d2-signal-{light,dark,narrow}.png` | Signal popover in headless MyGo Tester | D2 known/unknown fields and compact scroll layout; native runtime acceptance remains D5 |
+| `design-evidence/d3/d3-{lyrics,stage}-{light,dark,narrow}.png` | Real lyrics pane and stage in headless MyGo Tester | D3 reading controls, tools entry and real timed lyrics; 1180×780 and 900×700 logical px |
+| `design-evidence/d3/d3-lab-{light,dark}.png` | Lab at 1000×800 logical px | D3 Demo preview and persisted visual controls |
+| `design-evidence/d3/d3-lab-narrow-{light,dark}.png` | Lab at 640×800 logical px | D3 preview and reset remain in the first screen; controls continue below |
+| `design-evidence/d3/d3-lyric-draft.png` | Session-only draft dialog | D3 difference preview and explicit in-memory apply/discard actions |
 
 ## 6. Implementation boundaries
 
