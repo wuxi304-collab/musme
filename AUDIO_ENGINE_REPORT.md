@@ -39,7 +39,7 @@ Source evidence:
 | Pause/seek fades | **PASS** | `player/fade.go`, `player.go:443-532` |
 | ReplayGain tag reading and gain math | **PASS** | `local/scan.go:523-552`, `player.go:558-567` |
 | System media keys / tray state | **PASS** | `player.go:111-162`, `app/tray.go` |
-| Local output device enumeration/selection | **FAIL / not implemented** | No device API; only `audio.NewPlayer` |
+| Local output device enumeration/selection | **FAIL in baseline → PASS in 1.0.3-dev** | Baseline: no device API, only `audio.NewPlayer`; 1.0.3 patches the vendored backend (`AUDIO_DEVICE_REPORT.md`) |
 | Gapless | **FAIL / not implemented** | `ended()` → `Next()` (`player.go:164-180`) |
 | Crossfade | **FAIL / not implemented** | `fader` is pause/seek only |
 | WASAPI exclusive mode | **NOT_TESTED / not implemented** | No code path found |

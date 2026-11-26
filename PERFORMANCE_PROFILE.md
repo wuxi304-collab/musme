@@ -19,7 +19,10 @@ Runtime data  isolated APPDATA and LOCALAPPDATA under the system temp folder;
 
 The artifact is 297 KB larger than the 1.0.2 baseline, which is the
 observability, identity, secret and profiling code added in G1–G5. There is
-still no cgo and no frontend step.
+still no cgo and no frontend step. The G6 closeout rebuilt the same code at
+29,752,320 bytes (28.37 MiB, SHA-256 `34192433…810cef8`); that final artifact
+is recorded in `RELEASE_ACCEPTANCE.md` §9.3 and is the binary under release
+validation.
 
 ## 2. How it was measured
 
