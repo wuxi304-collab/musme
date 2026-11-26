@@ -498,6 +498,26 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 				a.changed()
 			}
 		})
+		row(T("Lyrics offset"), T("Shift the words earlier or later, in hundredths of a second."), func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				step := func(key, sign, tip string, by int64) {
+					b := ui.ButtonBase(c.Key(key)).Padding(4, 10).Radius(8).FocusRing(false).Label(sign).Tooltip(tip)
+					fg := p.muted
+					if b.Hovered() {
+						fg = white.Alpha(0.85)
+					}
+					b.TextColor(fg)
+					b.Children(func() { ui.Text(c, sign).FontSize(14).TextColor(fg) })
+					if b.Clicked() {
+						s.LyricOffset += by
+						a.changed()
+					}
+				}
+				step("lyric-earlier", "−", T("Earlier"), -10)
+				ui.Text(c, lyricOffsetText(s.LyricOffset)).FontSize(12).FontFeatures("tnum")
+				step("lyric-later", "+", T("Later"), 10)
+			})
+		})
 		if a.anyCan("comments") {
 			row(T("Top Comments in Quiet Parts"), T("In intros, breaks and outros, a song's top comments show in place of the lyrics"), func() {
 				if ui.Switch(c.Key("hot-comments"), &s.HotComments).Label(T("Top Comments in Quiet Parts")).Changed() {

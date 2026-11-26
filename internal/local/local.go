@@ -545,20 +545,42 @@ func (s *Source) Lyrics(id string) (*music.Lyrics, error) {
 	}
 	base := strings.TrimSuffix(it.Path, filepath.Ext(it.Path))
 	var plain *music.Lyrics
+	seen := map[string]bool{}
 	for _, ext := range []string{".lrc", ".LRC", ".qrc", ".QRC", ".ttml", ".TTML"} {
 		b, err := os.ReadFile(base + ext)
 		if err != nil {
 			continue
 		}
+		name := filepath.Base(base) + ext
+		// On a case-insensitive disk, song.lrc and song.LRC are one file;
+		// reading it under both spellings would log the same reason twice.
+		if seen[strings.ToLower(name)] {
+			continue
+		}
+		seen[strings.ToLower(name)] = true
 		text := strings.TrimPrefix(string(b), "\xef\xbb\xbf")
-		if timed, ok := lyrics.ParseTimed(text); ok {
+		timed, meta, ok := lyrics.ParseTimedInfo(text)
+		if ok {
+			timed.Source = name
 			return timed, nil
 		}
-		if timed, ok := lyrics.ParseTTML(text); ok {
-			return timed, nil
+		if strings.EqualFold(ext, ".ttml") {
+			if parsed, why, yes := lyrics.ParseTTMLInfo(text); yes {
+				parsed.Source = name
+				return parsed, nil
+			} else {
+				meta = why
+			}
+		} else {
+			// A sidecar that is not timed is still read as plain LRC, but
+			// say why the timed parser passed it by.
+			meta.Reason += "; reading it as plain LRC"
+		}
+		if meta.Reason != "" {
+			log.Printf("local: %s: %s", name, meta.Reason)
 		}
 		if plain == nil {
-			plain = &music.Lyrics{LRC: text}
+			plain = &music.Lyrics{LRC: text, Source: name}
 		}
 	}
 	if plain != nil {
@@ -566,7 +588,7 @@ func (s *Source) Lyrics(id string) (*music.Lyrics, error) {
 	}
 	f, err := os.Open(it.Path)
 	if err != nil {
-		return &music.Lyrics{}, nil
+		return &music.Lyrics{Reason: "the file could not be read"}, nil
 	}
 	defer f.Close()
 	var size int64
@@ -574,12 +596,13 @@ func (s *Source) Lyrics(id string) (*music.Lyrics, error) {
 		size = info.Size()
 	}
 	if t := readTags(f, fileType(f, it.Path), size); lrcTime.MatchString(t.lyrics) {
-		if timed, ok := lyrics.ParseTimed(t.lyrics); ok {
+		if timed, _, ok := lyrics.ParseTimedInfo(t.lyrics); ok {
+			timed.Source = "Embedded tag"
 			return timed, nil
 		}
-		return &music.Lyrics{LRC: t.lyrics}, nil
+		return &music.Lyrics{LRC: t.lyrics, Source: "Embedded tag"}, nil
 	}
-	return &music.Lyrics{}, nil
+	return &music.Lyrics{Reason: "no lyrics beside the file or in its tags"}, nil
 }
 
 // Stream answers the file itself. The quality asked for doesn't come into it.

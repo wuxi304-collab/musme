@@ -25,7 +25,15 @@ var (
 // The fork's fallback order and type compatibility were verified locally; the
 // import path and edge-case tests were adapted for musme.
 func ParseTimed(text string) (*music.Lyrics, bool) {
+	l, _, ok := ParseTimedInfo(text)
+	return l, ok
+}
+
+// ParseTimedInfo is ParseTimed with what the text turned out to be: its
+// format, or why nothing could be read from it.
+func ParseTimedInfo(text string) (*music.Lyrics, Meta, bool) {
 	var lines []music.LyricLine
+	sawQRC, sawWords, sawLineEnd := false, false, false
 	byStart := make(map[int64]int)
 
 	appendLine := func(line music.LyricLine) {
@@ -46,6 +54,7 @@ func ParseTimed(text string) (*music.Lyrics, bool) {
 
 	for _, raw := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
 		if m := qrcLine.FindStringSubmatchIndex(raw); len(m) > 0 {
+			sawQRC = true
 			start, _ := strconv.ParseInt(raw[m[2]:m[3]], 10, 64)
 			duration, _ := strconv.ParseInt(raw[m[4]:m[5]], 10, 64)
 			body := raw[m[1]:]
@@ -100,6 +109,7 @@ func ParseTimed(text string) (*music.Lyrics, bool) {
 		endMatch := endTime.FindStringSubmatchIndex(body)
 		hasLineEnd := endMatch != nil
 		if hasLineEnd {
+			sawLineEnd = true
 			line.End = parseClock(
 				body[endMatch[2]:endMatch[3]],
 				body[endMatch[4]:endMatch[5]],
@@ -109,6 +119,9 @@ func ParseTimed(text string) (*music.Lyrics, bool) {
 		}
 
 		matches := wordTime.FindAllStringSubmatchIndex(body, -1)
+		if len(matches) > 0 {
+			sawWords = true
+		}
 		if len(matches) == 0 {
 			// Do not intercept ordinary [start] LRC lines: the legacy parser
 			// handles those, including its established metadata/translation path.
@@ -152,9 +165,18 @@ func ParseTimed(text string) (*music.Lyrics, bool) {
 	}
 
 	if len(lines) == 0 {
-		return nil, false
+		return nil, Meta{Reason: "no timed lines"}, false
 	}
-	return &music.Lyrics{Lines: lines}, true
+	format := "Enhanced LRC"
+	switch {
+	case sawQRC:
+		format = "QRC"
+	case !sawWords && sawLineEnd:
+		format = "LRC with line ends"
+	case !sawWords:
+		format = "Timed LRC"
+	}
+	return &music.Lyrics{Lines: lines, Format: format}, Meta{Format: format}, true
 }
 
 // submatch returns an optional capture group without losing fractional digits.

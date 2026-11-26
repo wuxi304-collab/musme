@@ -61,14 +61,31 @@ func parseLRC(lrc string) []Line {
 	return out
 }
 
-// FromSource makes the lines to show from what a source answers: its own timed
-// lines where it has them, else its LRC.
-func FromSource(l *music.Lyrics) []Line {
+// Meta says where and how a song's words were read, and why not when they
+// were not. It travels beside the lines so the app can say what it found.
+type Meta struct {
+	Source string // where the words came from, as a source names it
+	Format string // LRC, QRC, TTML, Enhanced LRC, with or without a translation
+	Reason string // why there are no words, when there are none
+	Detail string // what the source or the parser said, for the log
+}
+
+// FromSourceInfo is FromSource with what the source said about its words:
+// where they came from, their format, or why there were none.
+func FromSourceInfo(l *music.Lyrics) ([]Line, Meta) {
 	if l == nil {
-		return nil
+		return nil, Meta{Reason: "no lyrics from this source"}
 	}
+	meta := Meta{Source: l.Source, Format: l.Format, Reason: l.Reason}
 	if len(l.Lines) == 0 {
-		return Build(l.LRC, l.Translation)
+		lines, built := Info(l.LRC, l.Translation)
+		if meta.Format == "" {
+			meta.Format = built.Format
+		}
+		if len(lines) == 0 && meta.Reason == "" {
+			meta.Reason = "no timed lines"
+		}
+		return lines, meta
 	}
 	ms := func(n int64) time.Duration { return time.Duration(n) * time.Millisecond }
 	out := make([]Line, 0, len(l.Lines))
@@ -103,12 +120,36 @@ func FromSource(l *music.Lyrics) []Line {
 			l.Words = SpreadWords(l.Text, l.At, l.End)
 		}
 	}
-	return out
+	return out, meta
+}
+
+// FromSource makes the lines to show from what a source answers: its own timed
+// lines where it has them, else its LRC. The original entry point stays as it
+// was for sources and tests that only want the lines.
+func FromSource(l *music.Lyrics) []Line {
+	lines, _ := FromSourceInfo(l)
+	return lines
+}
+
+// Info makes the lines to show from LRC text and its translation, saying what
+// shape they were read as.
+func Info(lrc, translation string) ([]Line, Meta) {
+	lines := build(lrc, translation)
+	format := "LRC"
+	if translation != "" {
+		format = "LRC with translation"
+	}
+	return lines, Meta{Format: format}
 }
 
 // Build makes the lines to show from timed lines and their translation, the
 // words of each sharing its time.
 func Build(lrc, translation string) []Line {
+	lines, _ := Info(lrc, translation)
+	return lines
+}
+
+func build(lrc, translation string) []Line {
 	var lines []Line
 	// Plain bilingual LRC files often repeat a start time for the translated
 	// line. Attach it to the original instead of showing two overlapping rows.

@@ -621,6 +621,7 @@ func (a *app) lyricsPane(c *ui.Context, tr *music.Track, h float32) {
 		}
 		dim, _ := a.quietShown(c, col, tr, lines, loaded)
 		quietUnder(col, dim)
+		a.lyricHead(c, lines, loaded)
 		col.Children(func() {
 			if !loaded {
 				lyricsSkeleton(c, npShimmer(c))
@@ -631,7 +632,8 @@ func (a *app) lyricsPane(c *ui.Context, tr *music.Track, h float32) {
 		a.quietCard(c, dim, h*0.18)
 		return
 	}
-	pos := pl.Position()
+	a.lyricHead(c, lines, loaded)
+	pos := a.shiftedLyricTime(pl.Position())
 	cur := lyrics.Index(lines, pos)
 	// Redraw as the next line begins.
 	if pl.Playing() && cur+1 < len(lines) {
@@ -651,6 +653,25 @@ func (a *app) lyricsPane(c *ui.Context, tr *music.Track, h float32) {
 	}
 	defer a.quietCard(c, dim, h*0.18)
 	a.timedLines(c, scroll, lines, pos, cur, lag, linesStyle{size: 30, weight: 800, lineHeight: 1.25, quiet: quiet}, nil)
+}
+
+// lyricHead shows what the words are, where they came from, and what the
+// listener can do with them, above the lines of the lyrics pane.
+func (a *app) lyricHead(c *ui.Context, lines []lyrics.Line, loaded bool) {
+	if !loaded {
+		return
+	}
+	hasTranslation := false
+	for _, l := range lines {
+		if l.Translation != "" {
+			hasTranslation = true
+			break
+		}
+	}
+	ui.Row(c.Key("lyric-head")).Padding(0, 12, 6, 12).AlignItems(ui.Center).Children(func() {
+		ui.Column(c).Grow(1).Children(func() { a.lyricCaption(c, a.pl.LyricsInfo()) })
+		a.lyricToggle(c, hasTranslation)
+	})
 }
 
 // linesStyle is how timedLines sets its lines: the size, weight and
@@ -702,6 +723,12 @@ func (a *app) timedLines(c *ui.Context, scroll ui.Element, lines []lyrics.Line, 
 					text := ui.Column(c).AlignItems(ui.Start).Gap(6)
 					text.AnimatePose(ui.Pose{Fade: 1 - alpha}, ui.Animation{Duration: 380 * time.Millisecond})
 					text.Children(func() {
+						// Reading along in another language: the translation
+						// takes the place of the original, not its row below.
+						if a.settings.LyricsTranslationOnly && l.Translation != "" {
+							ui.Text(c, l.Translation).FontSize(st.size).FontWeight(st.weight).LineHeight(st.lineHeight).LetterSpacing(-0.4).TextColor(white)
+							return
+						}
 						if on && len(l.Words) > 0 {
 							// The line sung lights up word by word as it is sung.
 							ui.RichText(c.Key("words")).Lang(lang).FontSize(st.size).FontWeight(st.weight).LineHeight(st.lineHeight).LetterSpacing(-0.4).Children(func() {
@@ -723,7 +750,7 @@ func (a *app) timedLines(c *ui.Context, scroll ui.Element, lines []lyrics.Line, 
 					})
 				})
 				if line.Clicked() {
-					pl.Seek(l.At)
+					pl.Seek(l.At + time.Duration(a.settings.LyricOffset)*time.Millisecond)
 				}
 				if on {
 					active = line

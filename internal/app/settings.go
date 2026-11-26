@@ -44,6 +44,13 @@ type settings struct {
 	// Quality is what's asked of sources: standard, high or lossless. A source
 	// may ignore it.
 	Quality string `json:"quality"`
+	// LyricOffset shifts every song's words by this many milliseconds, for a
+	// file whose timestamps were made against another version. It is kept
+	// across restarts and applied to the clock, not written into the lyrics.
+	LyricOffset int64 `json:"lyricOffset,omitempty"`
+	// LyricsTranslationOnly shows the translation where the original would
+	// be, for someone reading along in another language.
+	LyricsTranslationOnly bool `json:"lyricsTranslationOnly,omitempty"`
 	// AudioDevice is the ID of the output to play to, or empty for the
 	// system's default. It is kept across restarts, and a device that has
 	// gone falls back to the default rather than playing nothing.

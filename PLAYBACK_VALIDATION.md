@@ -216,3 +216,47 @@ that is a musme problem to report with that line.
 | Session restore | PASS (test level) |
 | Device error surfaced instead of hidden | PASS |
 | **Audible playback** | **NOT_TESTED** — see §6 |
+
+## 8. Lyric line and view, 1.0.3
+
+The timeline in §7 is the parser and the clock. What is **drawn** from them was
+checked here, and the shapes 1.0.2 read were kept by wrappers rather than
+rewritten (`internal/lyrics/regression_test.go`):
+
+| Shape | Test | Result |
+| --- | --- | --- |
+| QRC, with word offsets | `TestEveryOldShapeStillReads/QRC` | PASS |
+| Folia | `TestEveryOldShapeStillReads/Folia` | PASS |
+| Enhanced LRC | `TestEveryOldShapeStillReads/Enhanced_LRC` | PASS |
+| Bracketed word timestamps | `TestEveryOldShapeStillReads/bracketed_words` | PASS |
+| Explicit line-end timestamps | `TestEveryOldShapeStillReads/explicit_line_end` | PASS |
+| TTML | `TestEveryOldShapeStillReads/TTML` | PASS |
+| Plain bilingual LRC | `TestPlainBilingualInfo` | PASS |
+
+`TestInfoWrappersKeepTheOldLines` compares `FromSource` with `FromSourceInfo`
+and `Build` with `Info`: the old entry points answer exactly the lines they did
+before. The new ones add `Meta{Source, Format, Reason, Detail}` beside them.
+
+What the view now says:
+
+* The lyrics pane shows the source and format, such as `song.lrc · LRC with
+  translation`, in a small caption above the lines. Screenshotted from the
+  native UI in `MM_FRAMES` (`lyrics-info.png`).
+* A source that answers no words gives a reason — no words from this source,
+  the source could not read them, or no timed lines — localized in the app's
+  language. A parser's own message is kept when it is more useful.
+* A global offset in Settings → Playback → Lyrics offset shifts the words by
+  hundredths of a second without changing the file. Clicking a line seeks to
+  where its words now appear. `TestLyricOffsetShiftsWords` covers both signs.
+* The original/translation button switches which row is shown for a song that
+  has a translation, and keeps the choice in settings.
+  `TestLyricToggleSwitchesView` clicks it from a rendered pane.
+
+`TestLyricsSourceAndFormat` and `TestMalformedLyricsAreReported` check that a
+sidecar is named and that a broken TTML sidecar says what the XML parser
+complained about, instead of looking like a song with no words. A case-insensitive
+disk no longer reads the same sidecar under both `.lrc` and `.LRC` and logs it
+twice.
+
+No global visual redesign was made: the caption and button use the existing
+text, padding and pill-button styles of Now Playing.

@@ -28,6 +28,9 @@ func (p *Player) SetLyrics(lines []lyrics.Line) {
 	p.lyrics, p.lyricsLoaded = lines, true
 }
 
+// SetLyricsInfo gives where those lines came from, as the source said.
+func (p *Player) SetLyricsInfo(meta lyrics.Meta) { p.lyricsMeta = meta }
+
 // Hold makes the player play at pos with nothing to play: its position
 // stays there.
 func (p *Player) Hold(pos time.Duration) {

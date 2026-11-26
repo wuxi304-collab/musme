@@ -261,6 +261,13 @@ type Lyrics struct {
 	LRC         string      `json:"lrc,omitempty"`
 	Translation string      `json:"translation,omitempty"` // LRC too
 	Lines       []LyricLine `json:"lines,omitempty"`
+	// Source says where the words came from, as "Embedded tag" or the name
+	// of the sidecar, and Format which of the timed shapes they were in.
+	// Reason says why there are none. All are for the listener to see; no
+	// code decides what to play from them.
+	Source string `json:"source,omitempty"`
+	Format string `json:"format,omitempty"`
+	Reason string `json:"reason,omitempty"`
 }
 
 // LyricLine is a line of timed lyrics, in milliseconds from the track's start.

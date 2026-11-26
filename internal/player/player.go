@@ -2,6 +2,7 @@ package player
 
 import (
 	"errors"
+	"log"
 	"math"
 	"math/rand/v2"
 	"os"
@@ -75,6 +76,7 @@ type Player struct {
 
 	lyrics       []lyrics.Line
 	lyricsLoaded bool
+	lyricsMeta   lyrics.Meta // where they came from, and why not if none
 
 	// counts what the playback chain did, for Metrics: how much the mixer
 	// took, how often it waited, and how loud what it took was.
@@ -388,6 +390,10 @@ func (p *Player) Repeat() RepeatMode { return p.repeat }
 // Lyrics returns the current track's lyrics, and whether they have loaded.
 func (p *Player) Lyrics() ([]lyrics.Line, bool) { return p.lyrics, p.lyricsLoaded }
 
+// LyricsInfo says where the words came from, their format, and why there are
+// none. It is for the listener to see, next to the lines.
+func (p *Player) LyricsInfo() lyrics.Meta { return p.lyricsMeta }
+
 // Downloaded returns the share of the current track downloaded so far, or
 // false before it has started to.
 func (p *Player) Downloaded() (float64, bool) {
@@ -678,7 +684,7 @@ func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duratio
 	p.track = &t
 	p.loading, p.playing, p.err = true, play, ""
 	p.awaiting = false
-	p.lyrics, p.lyricsLoaded = nil, false
+	p.lyrics, p.lyricsLoaded, p.lyricsMeta = nil, false, lyrics.Meta{}
 	p.pending = from
 	p.recorded = ""
 	p.counters.reset()
@@ -766,15 +772,28 @@ func (p *Player) loadCover(gen int, t *music.Track) {
 func (p *Player) loadLyrics(gen int, src music.Source, t music.Track) {
 	go func() {
 		var lines []lyrics.Line
-		if src != nil && src.Can("lyrics") {
-			if l, err := src.Lyrics(t.ID); err == nil && l != nil {
-				lines = lyrics.FromSource(l)
+		var meta lyrics.Meta
+		switch {
+		case src == nil || !src.Can("lyrics"):
+			meta.Reason = "source has no lyrics"
+		default:
+			l, err := src.Lyrics(t.ID)
+			if err != nil {
+				meta.Reason = "the source could not read them"
+				meta.Detail = err.Error()
+				log.Printf("player: lyrics of %s: %v", t.ID, err)
+			} else if l == nil {
+				meta.Reason = "the source answered no lyrics"
+			} else {
+				lines, meta = lyrics.FromSourceInfo(l)
 			}
+		}
+		if len(lines) == 0 && meta.Reason == "" {
+			meta.Reason = "no timed lines"
 		}
 		p.post(func() {
 			if gen == p.gen {
-				p.lyrics = lines
-				p.lyricsLoaded = true
+				p.lyrics, p.lyricsMeta, p.lyricsLoaded = lines, meta, true
 			}
 		})
 	}()

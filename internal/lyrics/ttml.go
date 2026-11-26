@@ -15,6 +15,14 @@ import (
 // styling, metadata and namespace prefixes, so files produced by different
 // tools can be read without configuration.
 func ParseTTML(text string) (*music.Lyrics, bool) {
+	l, _, ok := ParseTTMLInfo(text)
+	return l, ok
+}
+
+// ParseTTMLInfo is ParseTTML with the reason it could not read a file, or the
+// format it did. A bad XML file says what the decoder complained about, rather
+// than silently looking like a song with no words.
+func ParseTTMLInfo(text string) (*music.Lyrics, Meta, bool) {
 	dec := xml.NewDecoder(strings.NewReader(text))
 	type span struct {
 		begin, end, dur string
@@ -35,7 +43,7 @@ func ParseTTML(text string) (*music.Lyrics, bool) {
 			break
 		}
 		if err != nil {
-			return nil, false
+			return nil, Meta{Reason: err.Error()}, false
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
@@ -135,9 +143,9 @@ func ParseTTML(text string) (*music.Lyrics, bool) {
 		lines = append(lines, line)
 	}
 	if len(lines) == 0 {
-		return nil, false
+		return nil, Meta{Reason: "no timed paragraphs"}, false
 	}
-	return &music.Lyrics{Lines: lines}, true
+	return &music.Lyrics{Lines: lines, Format: "TTML"}, Meta{Format: "TTML"}, true
 }
 
 func cleanTTMLText(s string) string {

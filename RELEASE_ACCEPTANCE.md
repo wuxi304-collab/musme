@@ -295,7 +295,26 @@ used to improve a number.
 
 ## 7. G6 — Lyric regression and UI refinement
 
-Not started. All items NOT_TESTED.
+The drawn lyric timeline and the new view details are in
+[`PLAYBACK_VALIDATION.md`](PLAYBACK_VALIDATION.md) §8. The old entry points are
+wrappers over the new ones, so a source that only knows `Build` or `FromSource`
+gets the same lines as before.
+
+| Item | Verdict | Evidence |
+| --- | --- | --- |
+| QRC, Folia, enhanced LRC, bracketed word timestamps | PASS | `TestEveryOldShapeStillReads`, four subtests |
+| Explicit line-end timestamps | PASS | `TestEveryOldShapeStillReads/explicit_line_end` |
+| TTML | PASS | `TestEveryOldShapeStillReads/TTML`; pre-existing TTML tests |
+| Plain bilingual LRC | PASS | `TestPlainBilingualInfo`, `TestBuildPlainBilingualLRC` |
+| 1.0.2 entry points unchanged | PASS | `TestInfoWrappersKeepTheOldLines` |
+| Lyric source shown | PASS | `TestLyricsSourceAndFormat`; caption in the native UI frame |
+| Lyric format shown | PASS | Meta carries QRC, TTML, Enhanced LRC, LRC with translation |
+| Global time offset | PASS | `TestLyricOffsetShiftsWords`; Settings → Playback, kept across restarts |
+| Match failure reason | PASS | `TestPlayerLyricsFailureReason`, `TestLyricReasonShown`; localized |
+| Original/translation toggle | PASS | `TestLyricToggleSwitchesView`, clicked in a rendered pane |
+| Parse exception log | PASS | `TestMalformedLyricsAreReported`; reason from the XML decoder |
+| Native UI language kept | PASS | Caption and pill button use existing styles; no global redesign |
+| Live lyric frame screenshot | PASS | `MM_FRAMES` → `lyrics-info.png`, inspected |
 
 ---
 
