@@ -7,6 +7,7 @@ import (
 	"crypto/aes"
 	"crypto/md5"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -27,6 +28,7 @@ import (
 
 	"musme/internal/i18n"
 	"musme/internal/music"
+	"musme/internal/secret"
 )
 
 // openURL opens a page in the listener's browser. The app sets it.
@@ -74,7 +76,7 @@ func (p *Plugin) installHost(v *vm) error {
 		for i, a := range args {
 			parts[i] = a.String()
 		}
-		log.Printf("plugin %s: %s", p.manifest.ID, strings.Join(parts, " "))
+		log.Printf("plugin %s: %s", p.manifest.ID, p.redact(strings.Join(parts, " ")))
 		return moejs.Undefined(), nil
 	}
 	if err := rt.SetGlobal("console", map[string]any{
@@ -358,7 +360,7 @@ func (p *Plugin) spawn(v *vm) native {
 		cmd := exec.Command(command, cmdArgs...)
 		cmd.Dir = p.dir
 		hideConsole(cmd)
-		stderr := &tailWriter{to: logWriter{p.manifest.ID}}
+		stderr := &tailWriter{to: logWriter{p: p}}
 		cmd.Stderr = stderr
 		stdin, err := cmd.StdinPipe()
 		if err != nil {
@@ -461,6 +463,25 @@ func aesECB(key, text []byte) ([]byte, error) {
 	return out, nil
 }
 
+// redact hides what the plugin keeps that looks like a secret, in what it
+// writes to the log: a token printed while working something out does not stay
+// there for good.
+func (p *Plugin) redact(s string) string {
+	p.mu.Lock()
+	values := make([]string, 0, len(p.storage)+len(p.settings))
+	for _, raw := range p.storage {
+		var str string
+		if json.Unmarshal(raw, &str) == nil {
+			values = append(values, str)
+		}
+	}
+	for _, v := range p.settings {
+		values = append(values, v)
+	}
+	p.mu.Unlock()
+	return secret.NewRedactor(values...).String(s)
+}
+
 // tailWriter passes on what's written and keeps the end of it.
 type tailWriter struct {
 	to   io.Writer
@@ -486,10 +507,11 @@ func (w *tailWriter) String() string {
 	return string(w.tail)
 }
 
-// logWriter puts what a program writes to stderr in the log, under its plugin.
-type logWriter struct{ id string }
+// logWriter puts what a program writes to stderr in the log, under its plugin,
+// with the plugin's secrets taken out of it.
+type logWriter struct{ p *Plugin }
 
 func (w logWriter) Write(b []byte) (int, error) {
-	log.Printf("plugin %s: %s", w.id, strings.TrimRight(string(b), "\n"))
+	log.Printf("plugin %s: %s", w.p.manifest.ID, w.p.redact(strings.TrimRight(string(b), "\n")))
 	return len(b), nil
 }

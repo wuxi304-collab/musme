@@ -238,7 +238,33 @@ keeps its place.
 
 ## 5. G4 — Plugin security
 
-Not started. All items NOT_TESTED.
+Full audit, store design and verdicts in
+[`SECRET_STORE_REPORT.md`](SECRET_STORE_REPORT.md). A plugin's `storage.json`
+and `settings.json` held tokens in plain JSON; they are now sealed at rest,
+with a cross-platform store and a migration that needs no change to any plugin
+API.
+
+| Item | Verdict | Evidence |
+| --- | --- | --- |
+| Cross-platform `SecretStore` interface | PASS | `internal/secret.Store`; Windows `dpapi`, elsewhere `plain` |
+| Windows DPAPI, no cgo, no new module | PASS | `TestWindowsUsesDPAPI`; real `CryptProtectData` round trip |
+| Secrets not in the clear on disk | PASS | `TestStorageSealedAtRest`; token absent from the file |
+| Secure migration of old plaintext credentials | PASS | `TestPlainStorageMigratedOnLoad`; sealed at load, value kept |
+| Atomic writes | PASS | Existing `.part` + rename preserved |
+| Log redaction | PASS with scope | `TestConsoleLogRedactsStoredSecrets`; stored values only |
+| Default least privilege | PASS | No permission → no `fetch`, no `spawn`; existing tests, unchanged |
+| No external programs without a grant | PASS | Manifest permission and `granted.json` both required |
+| No local audio upload | PASS | `TestFetchCannotReadLocalFiles`; `*` still refuses `file:` |
+| Update source and integrity | PARTIAL | https + GitHub hosts, redirect check, digest when GitHub publishes one; no digest for source zipballs |
+| Update failure rollback | PASS | Install's rename-out/in, prior install tests |
+| Updater gated on a signed feed | PASS | `useUpdater` returns unless `mygo.Updater.Enabled()` |
+| Plugin check timestamp honest | PASS | `PluginsChecked` written on completion, not before the request |
+| Existing plugins and app behaviour | PASS | All pre-existing plugin and app tests pass unmodified |
+
+macOS and Linux keep plain envelopes: the interface is there, a keychain is
+not. DPAPI blobs do not roam to another machine or user, so a moved profile
+means signing in again. Neither claim is dressed up as a PASS for a store those
+systems do not have.
 
 ---
 
@@ -265,7 +291,7 @@ Not started. All items NOT_TESTED.
 | Playback state machine and output chain verified | PASS (§2) |
 | Audio device selection and anomaly recovery verified | PARTIAL — selection, persistence and fallback PASS; switching, hot-plug and default-change NOT_TESTED (§3) |
 | Track ID migration and rollback verified | PASS (§4 — 300/300 on the real index, rollback tested) |
-| Credential secure storage verified | NOT_TESTED |
+| Credential secure storage verified | PASS (§5 — DPAPI round trip, migration, redaction) |
 | Zero unauthorized modification of music files | PASS (G0, §1.5 — 827 files unchanged; G1 ran read-only too) |
 | Audible playback verified | **NOT_TESTED** (§2.1) |
 

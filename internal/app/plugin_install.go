@@ -362,8 +362,6 @@ func (a *app) checkPluginUpdates() {
 	if len(origins) == 0 {
 		return
 	}
-	a.settings.PluginsChecked = time.Now()
-	a.settings.save()
 	go func() {
 		found, releases := map[string]string{}, map[string]*plugin.Release{}
 		for id, o := range origins {
@@ -377,6 +375,10 @@ func (a *app) checkPluginUpdates() {
 			}
 		}
 		a.post(func() {
+			// When the asking finished, not when it began: a check that
+			// was still on its way, or quit in the middle, is not one
+			// that was done today.
+			a.settings.PluginsChecked = time.Now()
 			a.settings.PluginUpdates = found
 			a.installer.found = releases
 			a.settings.save()

@@ -24,6 +24,13 @@ var (
 // listener's language as the app starts: the plugin takes it once. It must run
 // before App.Run.
 func (a *app) useUpdater(language string) {
+	// Only a build that was given a signed update feed can check for one.
+	// Loading the plugin when there is no feed adds a check that can only
+	// end in ErrUpdatesDisabled, and an update path that has no signature
+	// to verify.
+	if !mygo.Updater.Enabled() {
+		return
+	}
 	tag := "en"
 	if language == i18n.Chinese {
 		tag = "zh-Hans"

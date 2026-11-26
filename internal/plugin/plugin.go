@@ -40,6 +40,7 @@ import (
 
 	"musme/internal/i18n"
 	"musme/internal/music"
+	"musme/internal/secret"
 )
 
 const (
@@ -253,10 +254,25 @@ func Load(dir, dataDir string) (*Plugin, error) {
 	if p.locales, err = readLocales(dir); err != nil {
 		return nil, err
 	}
-	readJSON(filepath.Join(p.data, "settings.json"), &p.settings)
-	readJSON(filepath.Join(p.data, "storage.json"), &p.storage)
+	// What may hold a secret is read whether it is sealed or not, and sealed
+	// now if it was not: a token the release before this one wrote in the
+	// clear does not stay that way.
+	if readSecretJSON(filepath.Join(p.data, "settings.json"), &p.settings) {
+		p.sealNow("settings.json", p.settings)
+	}
+	if readSecretJSON(filepath.Join(p.data, "storage.json"), &p.storage) {
+		p.sealNow("storage.json", p.storage)
+	}
 	readJSON(filepath.Join(p.data, "granted.json"), &p.granted)
 	return p, nil
+}
+
+// sealNow writes a file that was in the clear sealed. Failing is not failing to
+// load: the plugin works as it did, and the file is sealed on its next write.
+func (p *Plugin) sealNow(name string, v any) {
+	if err := p.writeJSON(name, v); err != nil {
+		log.Printf("plugin %s: sealing %s: %v", p.manifest.ID, name, err)
+	}
 }
 
 // readLocales reads the plugin's translations: for each language the app
@@ -299,11 +315,44 @@ func readJSON(path string, into any) {
 	}
 }
 
-// writeJSON replaces the file whole, so that a crash leaves the last one.
+// secretFiles are the plugin's own files that may hold a secret: what it keeps
+// in storage, which is usually a service's token, and the settings that carry
+// one. They are written sealed, and read whether they are or not.
+var secretFiles = map[string]bool{"storage.json": true, "settings.json": true}
+
+// readSecretJSON reads one of them, and says whether it was still in the clear:
+// what a release before this one wrote is plain JSON, and is read as it is, to
+// be written sealed next.
+func readSecretJSON(path string, into any) (wasPlain bool) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	plain, sealed, err := secret.Unseal(b)
+	if err != nil {
+		// A file sealed for another user, or another machine: there is
+		// nothing to read, and it is left as it is rather than replaced
+		// with nothing.
+		log.Printf("plugin: %s: %v", path, err)
+		return false
+	}
+	if err := json.Unmarshal(plain, into); err != nil {
+		return false
+	}
+	return !sealed
+}
+
+// writeJSON replaces the file whole, so that a crash leaves the last one, and
+// seals the ones that may hold a secret.
 func (p *Plugin) writeJSON(name string, v any) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
+	}
+	if secretFiles[name] {
+		if b, err = secret.Seal(b); err != nil {
+			return err
+		}
 	}
 	if err := os.MkdirAll(p.data, 0o700); err != nil {
 		return err
@@ -497,14 +546,20 @@ func (p *Plugin) webOptions() webapi.Options {
 	if len(hosts) == 0 {
 		return webapi.Options{}
 	}
-	opts := webapi.Options{Client: &http.Client{Timeout: 10 * time.Minute}}
-	for _, h := range hosts {
-		if h == "*" {
-			return opts
-		}
+	allow := webapi.AllowHosts(hosts...)
+	return webapi.Options{
+		Client: &http.Client{Timeout: 10 * time.Minute},
+		Allow: func(req *http.Request) error {
+			// Even the broadest permission is for web addresses only: no
+			// plugin reads a local file through fetch and hands it to a
+			// service. This also holds on a redirect, where a host that
+			// was allowed could otherwise send it somewhere else.
+			if s := strings.ToLower(req.URL.Scheme); s != "http" && s != "https" {
+				return fmt.Errorf("fetch cannot use %s", req.URL.Scheme)
+			}
+			return allow(req)
+		},
 	}
-	opts.Allow = webapi.AllowHosts(hosts...)
-	return opts
 }
 
 type answer struct {

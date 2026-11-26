@@ -3,6 +3,8 @@ package plugin
 import (
 	"archive/zip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +12,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -53,6 +56,9 @@ type Release struct {
 	Repo    string
 	Version string // the tag, or the commit
 	url     string // of the archive
+	// Digest is GitHub's own sha256 of the asset, when it published one, as
+	// "sha256:<hex>". Source zipballs have none, so it is empty for those.
+	Digest string
 }
 
 // Pending is a plugin downloaded and checked, waiting for the listener to say
@@ -73,8 +79,45 @@ var ErrNoRepo = errors.New("no such public repository on GitHub")
 // githubAPI is GitHub's API; tests replace it, and installClient.
 var (
 	githubAPI     = "https://api.github.com"
-	installClient = &http.Client{Timeout: 10 * time.Minute}
+	installClient = &http.Client{
+		Timeout: 10 * time.Minute,
+		// A redirect must not take an archive to a different sort of
+		// address: the check on the first address is worth nothing if the
+		// second one is plain HTTP or somebody else's host.
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 10 {
+				return errors.New("too many redirects downloading a plugin")
+			}
+			return trustedSource(req.URL.String())
+		},
+	}
 )
+
+// trustedSource says where an installer request may go: the host of the API
+// this build uses, or one of GitHub's own, over https. Tests point githubAPI
+// at a local server, so the rule follows it instead of naming a fixed address.
+func trustedSource(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return err
+	}
+	api, err := url.Parse(githubAPI)
+	if err != nil {
+		return err
+	}
+	if strings.EqualFold(u.Hostname(), api.Hostname()) && u.Scheme == api.Scheme {
+		return nil
+	}
+	if u.Scheme != "https" {
+		return fmt.Errorf("not a secure address for a plugin: %s", raw)
+	}
+	switch strings.ToLower(u.Hostname()) {
+	case "github.com", "api.github.com", "codeload.github.com",
+		"objects.githubusercontent.com", "release-assets.githubusercontent.com":
+		return nil
+	}
+	return fmt.Errorf("not a GitHub address for a plugin: %s", raw)
+}
 
 var (
 	repoName   = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
@@ -171,6 +214,9 @@ func withToken() bool { return !tokenRefused.Load() && githubToken() != "" }
 // token, which goes nowhere else. One GitHub refuses is dropped, and the request
 // sent again without it.
 func githubSend(url, accept string) (*http.Response, error) {
+	if err := trustedSource(url); err != nil {
+		return nil, err
+	}
 	token := ""
 	if strings.HasPrefix(url, githubAPI+"/") && withToken() {
 		token = githubToken()
@@ -221,9 +267,10 @@ func Latest(repo string) (*Release, error) {
 		Tag    string `json:"tag_name"`
 		Zip    string `json:"zipball_url"`
 		Assets []struct {
-			Name string `json:"name"`
-			URL  string `json:"browser_download_url"`
-			API  string `json:"url"`
+			Name   string `json:"name"`
+			URL    string `json:"browser_download_url"`
+			API    string `json:"url"`
+			Digest string `json:"digest"` // sha256:<hex>, when GitHub says one
 		} `json:"assets"`
 	}
 	status, err := githubGet("/repos/"+repo+"/releases/latest", &rel)
@@ -235,15 +282,16 @@ func Latest(repo string) (*Release, error) {
 		for i, a := range rel.Assets {
 			names[i] = a.Name
 		}
-		url := rel.Zip
+		url, digest := rel.Zip, ""
 		if at := pickAsset(names, runtime.GOOS, runtime.GOARCH); at >= 0 {
 			url = rel.Assets[at].URL
+			digest = rel.Assets[at].Digest
 			// A private repository's assets download from the API alone.
 			if withToken() && rel.Assets[at].API != "" {
 				url = rel.Assets[at].API
 			}
 		}
-		return &Release{Repo: repo, Version: rel.Tag, url: url}, nil
+		return &Release{Repo: repo, Version: rel.Tag, url: url, Digest: digest}, nil
 	}
 	// No release: the latest commit of its default branch.
 	var commit struct {
@@ -323,7 +371,7 @@ func pending(dir string, into func(tmp string) (*Pending, error)) (*Pending, err
 
 func fetchInto(rel *Release, tmp string) (*Pending, error) {
 	archive := filepath.Join(tmp, "archive.zip")
-	if err := download(rel.url, archive); err != nil {
+	if err := download(rel.url, archive, rel.Digest); err != nil {
 		return nil, err
 	}
 	unpacked := filepath.Join(tmp, "unpacked")
@@ -452,14 +500,17 @@ func copyFile(from, to string, perm os.FileMode, limit int64) (int64, error) {
 	return n, out.Close()
 }
 
-func download(url, path string) error {
+// download gets an archive, and checks it against the digest GitHub published
+// when it gave one. A source zipball has no digest of its own; for that, what
+// is checked is the address, and that what came back is a plugin that compiles.
+func download(address, path, digest string) error {
 	// An asset from the API comes as itself with this, and as its description
 	// without; a zipball refuses it.
 	accept := ""
-	if strings.Contains(url, "/releases/assets/") {
+	if strings.Contains(address, "/releases/assets/") {
 		accept = "application/octet-stream"
 	}
-	res, err := githubSend(url, accept)
+	res, err := githubSend(address, accept)
 	if err != nil {
 		return err
 	}
@@ -472,14 +523,21 @@ func download(url, path string) error {
 		return err
 	}
 	defer f.Close()
-	n, err := io.Copy(f, io.LimitReader(res.Body, maxArchive+1))
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(res.Body, maxArchive+1))
 	if err != nil {
 		return err
 	}
 	if n > maxArchive {
 		return errors.New("the plugin's archive is too large")
 	}
-	return f.Close()
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if want := strings.TrimPrefix(digest, "sha256:"); want != "" && !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), want) {
+		return errors.New("the plugin's archive is not the one GitHub published")
+	}
+	return nil
 }
 
 // unzip unpacks an archive into dir, refusing anything that would land outside
