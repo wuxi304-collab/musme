@@ -270,7 +270,26 @@ systems do not have.
 
 ## 6. G5 — Performance diagnosis
 
-Not started. All items NOT_TESTED.
+Full measurements, the pprof reading and the rejected optimizations are in
+[`PERFORMANCE_PROFILE.md`](PERFORMANCE_PROFILE.md). Instrumentation was added;
+no product behaviour was changed, and no forced GC or smaller audio buffer was
+used to improve a number.
+
+| Item | Verdict | Evidence |
+| --- | --- | --- |
+| Cold and warm startup | PASS | 0.216 s cold, 0.305 s warm to a visible window |
+| Go heap and private working set | PASS | transient startup peak, 8–13 MB heap in steady playback |
+| Native UI resources | PASS for the sampled runs | 97–102 threads, 648–758 handles |
+| Cover cache and lyric rendering | PASS | art tests; parse 99 µs, build 113 µs, line lookup 420 ns |
+| Playback CPU | PASS | 5.45 s CPU over 90 s including startup; 0 underruns |
+| UI frame budget, measured live | PASS | no frame over 8 ms after the first two |
+| Goroutine leaks | PASS | 3 → 3 over six more songs; 8 → 6 over 90 s of playback |
+| Long-play memory growth | PASS | no upward heap trend over 90 s, 3.99 M decoded frames |
+| Default configuration and 300 files | PASS | real library, read only, isolated data directory |
+| Synthetic large-library index | PASS | 10,000 tracks open in 34 ms; catalog build 29 ms |
+| pprof bottleneck requiring a change | None found | time is in native message-loop and WASAPI calls, not Go code |
+| GPU utilisation | NOT_TESTED | no GPU counter sampled; the frame log is the evidence |
+| pprof, runtime metrics, Windows counters | PASS | `MUSME_PPROF`, `MM_METRICS`, `Get-Process` |
 
 ---
 
