@@ -5,6 +5,7 @@ import (
 	"os"
 	"runtime"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -23,8 +24,11 @@ var metricsHook func(a *app)
 // advanced its position over a device that plays nothing.
 //
 // MM_PLAY, a number, plays that many songs from the library first, so that a
-// run needs no clicks. Together they make a build that can be checked from a
-// script, which a simulated click cannot be relied on for.
+// run needs no clicks. MM_TRACK_CONTAINS narrows the cue to a named track, and
+// MM_SEEK_SECONDS seeks that track after six seconds, for long-file and
+// progress-jump checks. All three are inert unless set. Together they make a
+// build that can be checked from a script, which a simulated click cannot be
+// relied on for.
 func init() {
 	path := os.Getenv("MM_METRICS")
 	if path == "" {
@@ -79,23 +83,37 @@ func start(a *app, count int) {
 	for a.local.Scanning() {
 		time.Sleep(100 * time.Millisecond)
 	}
+	needle := os.Getenv("MM_TRACK_CONTAINS")
 	var tracks []music.Track
 	for offset := 0; len(tracks) < count; {
 		res, err := a.local.Search("", music.SearchTracks, offset)
 		if err != nil || res == nil || len(res.Tracks) == 0 {
 			break
 		}
-		tracks = append(tracks, res.Tracks...)
+		for _, tr := range res.Tracks {
+			if needle == "" || strings.Contains(tr.Name, needle) {
+				tracks = append(tracks, tr)
+				if len(tracks) == count {
+					break
+				}
+			}
+		}
 		if !res.More {
 			break
 		}
 		offset += len(res.Tracks)
 	}
-	if len(tracks) > count {
-		tracks = tracks[:count]
-	}
 	if len(tracks) == 0 {
 		return
 	}
 	mygo.RunOnMain(func() { a.pl.PlayQueue(tracks, 0) })
+	if seek := os.Getenv("MM_SEEK_SECONDS"); seek != "" {
+		seconds, err := strconv.Atoi(seek)
+		if err == nil && seconds > 0 {
+			go func() {
+				time.Sleep(6 * time.Second)
+				mygo.RunOnMain(func() { a.pl.Seek(time.Duration(seconds) * time.Second) })
+			}()
+		}
+	}
 }
