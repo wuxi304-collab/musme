@@ -82,3 +82,23 @@ Recommendation: move new sensitive values into an OS credential store; add migra
 | No local audio upload | **PASS** |
 | No new sensitive credential stored in plaintext | **PASS** — no credential feature added |
 | Music file modifications require diff preview/backup/audit/rollback | **PASS** — this branch made none |
+
+## 1.0.3 follow-up (2026-11-26)
+
+The **FAIL** for plaintext credentials above is now **PASS**: plugin
+`storage.json` and `settings.json` are sealed with Windows DPAPI behind a
+cross-platform `SecretStore`, old plaintext files are migrated at load,
+writes stay atomic, stored values are redacted from plugin logs, and no
+plugin API changed. The audit, the limits and the verdicts are in
+`SECRET_STORE_REPORT.md`.
+
+The **PARTIAL** updater and process-execution items are narrowed: the updater
+plugin is loaded only when `mygo.Updater.Enabled()` says the build has a
+signed feed; installer requests are restricted to https and GitHub hosts with
+the same rule on redirects, and GitHub's asset digest is verified when it is
+published. `spawn` still requires both a manifest permission and the
+listener's grant. Source zipballs have no publisher digest, so that case is
+**PARTIAL**, not a claim of full integrity verification.
+
+macOS and Linux keep plain envelopes — the interface is there, no keychain
+backend was added or tested.

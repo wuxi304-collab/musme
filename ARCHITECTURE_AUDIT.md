@@ -131,3 +131,18 @@ git branch -D musme/pro-lyrics   # only if the work is to be discarded
 ```
 
 The baseline commit `ed7eae9` restores musme 1.0.1 exactly. No music-library file was changed by this work branch.
+
+## 1.0.3 follow-up (2026-11-26)
+
+The branch `musme/1.0.3-dev` adds four layers without changing the Go + MyGo
+native architecture: playback observability (`internal/player/metrics.go`), a
+cross-platform device manager (`internal/player/device.go`), a persistent
+random track identity (`internal/local/identity.go`) and a platform secret
+store (`internal/secret`). MyGo's Windows audio package is vendored and four
+files patched to allow explicit device selection; the patch is replayable from
+`scripts/patch-mygo-audio.sh`. No Electron, WebView, cgo or SQLite was added.
+
+`TRACK_ID_MIGRATION.md` supersedes this document's finding that a track ID is
+a path hash. `SECRET_STORE_REPORT.md` supersedes the finding that plugin
+credentials are plaintext. `RELEASE_ACCEPTANCE.md` holds the stage-by-stage
+verdicts for G0–G6.

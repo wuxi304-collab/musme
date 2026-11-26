@@ -106,3 +106,15 @@ Proposed fix (not implemented in this round):
 | Flat root structure preserved | **PASS** |
 | No unauthorized upload | **PASS** |
 | All runtime tests used redirected app data | **PASS** |
+
+## 1.0.3 follow-up (2026-11-26)
+
+The **FAIL** for rename-stable IDs above is now **PASS**: track IDs are random
+and persistent, with a non-destructive migration of the real version 2 index
+(300 of 300 tracks kept the IDs their likes and playlists named) and ghost
+entries for files that are away. See `TRACK_ID_MIGRATION.md`.
+
+The library itself was only read. The final read-only scan found the same
+300 audio files (50 mp3, 231 flac, 19 m4a) and 827 files unchanged in size and
+modification time; no file was moved, renamed, re-encoded or re-tagged. Every
+runtime test in G0–G6 used an isolated data directory.

@@ -95,3 +95,10 @@ Issue #168 links chinnsenn’s branch `feat/cross-source-lyrics`, claiming 536 t
 | #181 lyric fix | **PASS** |
 | #177 / #176 / #168 / #165 / #163 / #157 code work | **NOT_TESTED / not implemented** |
 | CPU issue #159 | **PARTIAL** (idle measured; playback not established) |
+
+## 1.0.3 follow-up (2026-11-26)
+
+- Issue #159, playback CPU: **PASS** for process CPU and **NOT_TESTED** for GPU. `PERFORMANCE_PROFILE.md` records 5.45 s CPU over 90 s of playback including startup, 0 underruns, and a pprof profile whose top is native message-loop/WASAPI calls, not Go code. No Go hotspot justified a change.
+- The blank playing state behind a failed device, first found in this review, is fixed and covered by `PLAYBACK_VALIDATION.md`.
+- Two new findings were recorded rather than guessed at: path-derived track IDs (`TRACK_ID_MIGRATION.md`) and plaintext plugin credentials (`SECRET_STORE_REPORT.md`). Both are fixed on this branch.
+- The other upstream issues (#177, #176, #168, #165, #163, #157) remain **NOT_TESTED / not implemented**; 1.0.3 did not touch them.

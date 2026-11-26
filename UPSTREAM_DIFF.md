@@ -38,7 +38,7 @@ The larger upstream diff is mostly the deliberate fork rebrand, custom icon, mod
 
 ### A. Fork identity — **PASS**
 
-- `mygo.config.ts`: `name: "musme"`, `identifier: "app.musme.player"`, `slug: "musme"`, URL schemes `musme` / `musme-dev`, version now `1.0.2`.
+- `mygo.config.ts`: `name: "musme"`, `identifier: "app.musme.player"`, `slug: "musme"`, URL schemes `musme` / `musme-dev`, version now `1.0.3-dev` (it was `1.0.2` when this diff was first recorded).
 - `main.go`, plugin identity strings and data paths use `musme`.
 - `resources/icon.png`: custom violet icon with white `m`, replacing the upstream icon.
 - `README.md`: title and description now identify musme as a fork; no WebView claim removed.
@@ -70,20 +70,61 @@ The larger upstream diff is mostly the deliberate fork rebrand, custom icon, mod
 
 - JourunJ fork’s README rewrite — not relevant to musme identity.
 - Chinnsenn cross-source lyric catalog fallback (issue #168) — network/privacy/scope risk; documented in `ROADMAP.md`, not merged.
-- Windows output-device, crossfade, taskbar, floating lyrics, in-playlist search — evaluated but not implemented in this round.
+- Crossfade, taskbar, floating lyrics and in-playlist search remain out of scope. Windows output-device selection was implemented later in `1.0.3-dev`; see §5.
 
-## 5. Rollback
+## 5. 1.0.3-dev follow-up (2026-11-26)
 
-`musme/main` at `ed7eae9` is the untouched 1.0.1 baseline:
+**Status: PASS** for the fork audit. No upstream code was overwritten, and no
+new upstream fetch was performed during closeout; the diff sizes in §2 still
+describe the earlier audit, not a fresh upstream comparison.
+
+The work was cut from `musme/pro-lyrics` at `9020cbb` and kept in seven
+independent code commits:
+
+| Commit | Scope |
+| --- | --- |
+| `fefb40f` | G0 baseline and report/code consistency |
+| `12149cd` | G1 playback-chain observability and output-error UI |
+| `c945fb4` | G2 Windows output-device management |
+| `05891e4` | G3 stable track identity and migration |
+| `02d35cb` | G4 plugin secret store and permission hardening |
+| `d83ae3e` | G5 performance instrumentation and evidence |
+| `a87a538` | G6 lyric metadata, offset, toggle and UI regression |
+
+New deliberate divergence from upstream:
+
+| Area | Change | Verdict |
+| --- | --- | --- |
+| `vendor/github.com/egoist/mygo/audio/*` | Four vendored backend files patched through `go mod vendor`; device enumeration, pinned selection, status and mix-format reporting. `scripts/patch-mygo-audio.sh` replays the patches. WASAPI exclusive mode is still not used. | PASS |
+| `internal/player/` | `Metrics()`, frame/peak/underrun counters, `AudioDeviceManager`, `MM_METRICS`, `MM_PLAY`, pprof hook. | PASS |
+| `internal/local/` | Random 128-bit `TrackID`, separate recording/file identities, ghost tracks, v3 index, 300/300 migration from path IDs. | PASS |
+| `internal/secret/`, `internal/plugin/`, `internal/app/updates.go` | Windows DPAPI store, plaintext migration, sealed plugin files, log redaction, fetch/installer source checks, updater gating. | PASS |
+| `internal/lyrics/`, `internal/app/lyric_ui.go` | `*Info` parsers keep every 1.0.2 entry point; source/format/reason, global offset and original/translation toggle added without a UI redesign. | PASS |
+
+Evidence lives in `PLAYBACK_VALIDATION.md`, `AUDIO_DEVICE_REPORT.md`,
+`TRACK_ID_MIGRATION.md`, `SECRET_STORE_REPORT.md`, `PERFORMANCE_PROFILE.md` and
+`RELEASE_ACCEPTANCE.md`. The native Go/MyGo architecture is unchanged: there is
+no Electron, WebView, cgo or SQLite. Audible playback and output switching on a
+second device remain **NOT_TESTED**, so no stable `1.0.3` release is claimed.
+
+## 6. Rollback
+
+`musme/main` at `ed7eae9` remains the untouched 1.0.1 baseline. The 1.0.3 work
+is isolated on `musme/1.0.3-dev`; its last code commit is `a87a538`. The final
+documentation/acceptance commit is documentation-only and does not alter the
+binary.
+
+To return to the 1.0.1 baseline:
 
 ```bash
-git checkout musme/main
+git switch musme/main
 ```
 
-To discard the work branch:
+To discard the 1.0.3 work branch:
 
 ```bash
-git branch -D musme/pro-lyrics
+git switch musme/pro-lyrics
+git branch -D musme/1.0.3-dev
 ```
 
 No music files under `C:\Users\wuxi3\Desktop\music` were modified by this branch.

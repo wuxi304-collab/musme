@@ -322,10 +322,10 @@ gets the same lines as before.
 
 | Gate | Verdict |
 | --- | --- |
-| Existing tests pass | PASS (G0, §1.3; re-run at G1) |
-| New feature tests pass | PASS (G1, §2) |
-| 1.0.2 lyric regression passes | PARTIAL — parser level PASS (§1.4), UI level NOT_TESTED |
-| Windows build succeeds | PASS (G0, §1.2; rebuilt at G1 as 1.0.3-dev) |
+| Existing tests pass | PASS (G0, §1.3; final re-run §9.1) |
+| New feature tests pass | PASS (§2–§7; final re-run §9.1) |
+| 1.0.2 lyric regression passes | PASS (parser §1.4, UI §7, final re-run §9.1) |
+| Windows build succeeds | PASS (final independent artifact §9.3) |
 | Playback state machine and output chain verified | PASS (§2) |
 | Audio device selection and anomaly recovery verified | PARTIAL — selection, persistence and fallback PASS; switching, hot-plug and default-change NOT_TESTED (§3) |
 | Track ID migration and rollback verified | PASS (§4 — 300/300 on the real index, rollback tested) |
@@ -335,3 +335,94 @@ gets the same lines as before.
 
 The last gate is the one that blocks a stable release. It cannot be satisfied by
 a state change alone; see §2.1 for what will count as evidence.
+
+---
+
+## 9. Final closeout (2026-11-26)
+
+All work below was run against code commit `a87a538cc36298182323cadbdacb81a3946cdd3e`
+(`a87a538`). The closeout documentation commit that follows is documentation-only
+and does not change the binary.
+
+### 9.1 Full test re-run
+
+`APPDATA` and `LOCALAPPDATA` were redirected to
+`.tmp/1.0.3-final-config/AppData/{Roaming,Local}` so no installed musme profile
+was touched.
+
+```text
+go -C <repo> test ./internal/...
+ok  musme/internal/app       53.373s
+ok  musme/internal/i18n       0.386s
+ok  musme/internal/local      4.625s
+ok  musme/internal/lyrics     0.251s
+ok  musme/internal/music      0.478s
+ok  musme/internal/player    15.031s
+ok  musme/internal/plugin     3.514s
+ok  musme/internal/secret     0.214s
+ok  musme/internal/speech     0.862s
+```
+
+**Verdict: PASS** — nine packages, no failures, no skips.
+
+### 9.2 Cross-platform build
+
+```text
+GOOS=darwin  GOARCH=amd64 go -C <repo> build ./...
+GOOS=linux   GOARCH=amd64 go -C <repo> build ./...
+CROSS_OK
+```
+
+**Verdict: PASS** — the native source still compiles for both non-Windows
+targets. Device selection correctly stays Windows-only.
+
+### 9.3 Independent Windows test artifact
+
+```text
+go -C <repo> tool mygo build -skip-build-command -skip-installer
+√ Compiled windows/amd64 4.9s
+√ Built musme 1.0.3-dev in 7.9s
+  build/windows-amd64/musme.exe  28.4 MB
+```
+
+Copied unchanged to:
+
+```text
+C:\Users\wuxi3\WorkBuddy AI\spaces\2026_11_25_14-29-56\artifacts\musme-1.0.3-dev-a87a538\
+  musme.exe      29,752,320 bytes (28.37 MiB)
+  icon.png          687,043 bytes
+  .mygo-files            19 bytes
+  SHA256SUMS
+```
+
+`musme.exe` SHA-256:
+
+```text
+3419243332991a55745d196e688900a19a48400c6ee65eb312c6d193f810cef8
+```
+
+The artifact was not installed. The installed 1.0.1 was not overwritten and no
+music file was modified.
+
+**Verdict: PASS** — a reproducible, independently stored `1.0.3-dev` Windows
+test build exists for the final code commit.
+
+### 9.4 Documentation closeout
+
+The nine earlier R&D documents were updated (`ARCHITECTURE_AUDIT.md`,
+`AUDIO_ENGINE_REPORT.md`, `CHANGELOG.md`, `ISSUES_REVIEW.md`,
+`LIBRARY_AUDIT.md`, `PERFORMANCE_BASELINE.md`, `ROADMAP.md`,
+`SECURITY_AUDIT.md`, `UPSTREAM_DIFF.md`). The six new reports named in the
+brief are present: `PLAYBACK_VALIDATION.md`, `AUDIO_DEVICE_REPORT.md`,
+`TRACK_ID_MIGRATION.md`, `SECRET_STORE_REPORT.md`, `PERFORMANCE_PROFILE.md`
+and this file.
+
+**Verdict: PASS** — every requested document exists and every uncertain result
+keeps an explicit verdict instead of being rounded up.
+
+### 9.5 Release decision
+
+**Verdict: `1.0.3-dev`, not a stable release.** Audible playback is still
+**NOT_TESTED** (§2.1); output switching and USB hot-plug are **NOT_TESTED**
+(§3), GPU utilisation is **NOT_TESTED** (§6), and plugin source-zipball update
+integrity is **PARTIAL** (§5). Those are honest open gates, not hidden failures.

@@ -81,3 +81,17 @@ A 6–8 second CPU sample after simulated media-key/UI interaction remained at 0
 3. Measure cold scan separately from warm startup in a repeatable harness.
 4. Track working set after `N` track changes and `N` cover loads to detect leaks.
 5. Keep frame-budget tests mandatory before UI changes.
+
+## 1.0.3 follow-up (2026-11-26)
+
+The NOT_TESTED items above were measured in `PERFORMANCE_PROFILE.md`:
+
+- Cold start 0.216 s, warm 0.305 s to a visible window.
+- Playback CPU 5.45 s over 90 s including startup; 3,991,552 frames, 0 underruns.
+- Live frame log: no frame over 8 ms after the first two at startup.
+- Heap settles to 8–13 MB after a transient startup peak; goroutines 8 → 6 over 90 s; 3 → 3 over six more songs in a unit test.
+- Synthetic 10,000-track index opens in 34 ms.
+
+GPU utilisation remains **NOT_TESTED**: the frame log records work per frame,
+not a GPU counter. No forced GC, no smaller audio buffer and no other
+stability trade was made to improve these figures.

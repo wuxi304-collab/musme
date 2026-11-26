@@ -106,3 +106,18 @@ Status: source-level optimizations **PASS**; runtime FPS/GPU **NOT_TESTED**.
 - No fabricated lyrics, covers, metadata or CUE tracks.
 - No music file modified without diff preview, backup, audit log and rollback.
 - Every report item marked `PASS`, `PARTIAL`, `FAIL` or `NOT_TESTED`.
+
+## 1.0.3-dev status (2026-11-26)
+
+G0–G6 were executed in order, each committed and tested on its own:
+`fefb40f` (G0 baseline), `12149cd` (G1 playback), `c945fb4` (G2 devices),
+`05891e4` (G3 identity), `02d35cb` (G4 secrets), `d83ae3e` (G5 performance),
+`a87a538` (G6 lyrics). The ledger is `RELEASE_ACCEPTANCE.md`.
+
+Next gate, in order of priority:
+
+1. **Audible playback — NOT_TESTED.** Follow `PLAYBACK_VALIDATION.md` §6 on a machine with a connected, unmuted output. Nothing else may promote this build to `1.0.3`.
+2. Output switching and USB hot-plug — NOT_TESTED on a machine with two endpoints (`AUDIO_DEVICE_REPORT.md` §6).
+3. GPU counters — NOT_TESTED (`PERFORMANCE_PROFILE.md` §10).
+
+Version remains `1.0.3-dev`. The installed 1.0.1 was not overwritten.

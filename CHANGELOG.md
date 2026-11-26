@@ -2,6 +2,33 @@
 
 All notable changes to musme are written down here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [1.0.3-dev] - 2026-11-26
+
+Not a stable release. It becomes `1.0.3` only when every gate in
+`RELEASE_ACCEPTANCE.md` §8 passes; audible playback is still NOT_TESTED.
+
+### Added
+
+- Playback chain metrics, a device-error message in the player bar, and a deterministic playback loop over the real decoders and mixer (`PLAYBACK_VALIDATION.md`).
+- Windows output-device enumeration, explicit selection, persistence, safe fallback and negotiated-format reporting behind a cross-platform manager (`AUDIO_DEVICE_REPORT.md`).
+- Persistent random track IDs with a non-destructive migration from path IDs, ghosts for away files, and move/rename recovery (`TRACK_ID_MIGRATION.md`).
+- A cross-platform secret store with Windows DPAPI, sealed plugin credentials at rest, migration of plaintext values and log redaction (`SECRET_STORE_REPORT.md`).
+- pprof and runtime-metric hooks, large-index benchmarks and a goroutine-leak test; no product behaviour changed for a number (`PERFORMANCE_PROFILE.md`).
+- Lyric source, format and match-failure reason in the view, a global time offset, and an original/translation toggle. The 1.0.2 parsers are unchanged behind `*Info` wrappers (`PLAYBACK_VALIDATION.md` §8).
+
+### Fixed
+
+- A failed output device no longer looks like playing: the silent null fallback is reported instead of advancing position over silence.
+- An invalid or stale device selection no longer pins the output; it falls back to the system default and is cleared from settings.
+- Likes, playlists and history no longer break when a file is renamed or moved; away tracks keep their place and are marked unavailable.
+- Plugin tokens are no longer left in plain JSON in the user's data directory.
+- The updater plugin is no longer loaded for a build with no signed feed, and the plugin check timestamp is written when the check finishes.
+
+### Notes
+
+- Version stays `1.0.3-dev`: the endpoint meter proves samples entered the mix, not that a speaker was heard. Manual acceptance steps are in `PLAYBACK_VALIDATION.md` §6.
+- The installed 1.0.1 was not overwritten; this build was generated as a separate artifact.
+
 ## [1.0.2] - 2026-11-25
 
 ### Added

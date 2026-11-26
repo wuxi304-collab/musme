@@ -140,3 +140,19 @@ This is reported honestly; no success is claimed.
 - Pure mode verified to change no audio samples.
 - Gapless/crossfade verified with generated silence/click fixtures.
 - All audio-file modifications remain opt-in, backed up, audited and reversible.
+
+## 1.0.3 follow-up (2026-11-26)
+
+The PARTIAL and NOT_TESTED items above are closed as far as this machine can
+close them: `PLAYBACK_VALIDATION.md` records decoded frames, peaks, clock,
+underruns, device state and the endpoint's loopback meter for mp3, flac and
+m4a, with 13 Chinese-named tracks in a row and a 90-second run at 3.99 M
+frames without an underrun. `AUDIO_DEVICE_REPORT.md` records the device
+enumeration, selection, persistence, fallback and format reporting added to
+the vendored backend.
+
+The remaining honest gap is the same: samples reaching the endpoint's mix are
+not proof that a speaker was connected, unmuted and audible. **Audible
+playback stays NOT_TESTED**, with manual steps in `PLAYBACK_VALIDATION.md` §6.
+Switching output mid-song and USB hot-plug are also NOT_TESTED here: this
+machine has one render endpoint.
