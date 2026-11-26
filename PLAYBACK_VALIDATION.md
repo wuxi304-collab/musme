@@ -260,3 +260,36 @@ twice.
 
 No global visual redesign was made: the caption and button use the existing
 text, padding and pill-button styles of Now Playing.
+
+## 9. R0 release validation (2026-11-26)
+
+This run uses `musme 1.0.3-dev` at release-branch commit `091eaf3`, artifact
+`artifacts/musme-1.0.3-dev-091eaf3/musme.exe`, SHA-256
+`be11f02d5f0fa9f2654b4b0f9cf44b7b5445bf452ddfecd09391d48c1ef605b1`. Each run
+had its own isolated `APPDATA` / `LOCALAPPDATA`; the installed 1.0.1 and the
+music files were untouched. Evidence JSON, metrics and app logs are in
+`.../spaces/2026_11_25_14-29-56/r0-validation/`.
+
+`MM_TRACK_CONTAINS` and `MM_SEEK_SECONDS` were added as env-gated validation
+hooks in `internal/app/debug_metrics.go`. They do nothing unless set; they let
+a script cue a named long track and jump its progress without faking a state.
+
+| Run | Evidence | Digital-output result | Verdict |
+| --- | --- | --- | --- |
+| `baseline-final` | 29 one-second samples, `MM_PLAY=6`, volume 0.8 | 29/29 `DeviceOpen`, 0 underruns, clock ratio 1.000015, loopback peak max 0.486, 28 of 31 meter samples > 1e-8 | PASS for decode/mix/render; audible playback NOT_TESTED |
+| `keys-final` | 29 samples, pause/resume, next, prev, next | tracks `1945` and `Angel`, 4 paused samples, 0 underruns, loopback peak max 0.306 | PASS for state machine and track navigation; exact key-moment loopback NOT_TESTED |
+| `mute-final` | 18 samples, volume 0 | 843,776 decoded frames, internal peak 0.772, 18/18 `DeviceOpen`, loopback max 2.3e-10 and 0 nonzero samples | PASS for volume-to-output control; in-session mute button NOT_TESTED |
+| `longseek-r0b` | `田馥甄（Hebe）60首好听的歌曲合集丨带歌词丨无损高音质`, `MM_SEEK_SECONDS=3600` | position 5.88 s → 3600.71 s, then +1 s/s for the rest of the run; 0 underruns; 23/23 meter samples nonzero | PASS |
+
+The pause timeline in `keys-final` contains four samples with `Playing:false`.
+Because media keys are injected globally and one earlier run showed a duplicate
+pause, the precise instant of each key is not claimed as meter evidence; the
+state changes themselves are in the metrics. The volume-0 run is the clean
+control: the decoder and device stay active while the endpoint's mix is silent.
+
+Lyric shapes were re-checked with `go test ./internal/lyrics ./internal/local ./internal/player ./internal/app -run 'Lyric|Lyrics|Info|TTML|Timed|QRC|Bilingual' -count=1`: all four packages PASS. Ordinary LRC and the real
+enhanced-LRC sidecar `DOUDOU - 嗵嗵.lrc` are present in the library; QRC, TTML
+and bilingual-word fixtures are repository regression fixtures, not claimed as
+real library files. The drawn timeline remains the G6 `MM_FRAMES` evidence;
+listening to the words line up with a live song is part of the still-open
+manual gate in §6.
