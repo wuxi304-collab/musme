@@ -17,6 +17,19 @@ func readFixture(t *testing.T, name string) []byte {
 	return b
 }
 
+// id3Prefix returns an ID3v2.3 tag of size bytes of padding. Its syncsafe
+// length is large enough to exercise every byte of the size field.
+func id3Prefix(size int) []byte {
+	tag := make([]byte, 10+size)
+	copy(tag, "ID3")
+	tag[3] = 4
+	tag[6] = byte(size >> 21 & 0x7f)
+	tag[7] = byte(size >> 14 & 0x7f)
+	tag[8] = byte(size >> 7 & 0x7f)
+	tag[9] = byte(size & 0x7f)
+	return tag
+}
+
 // seekLands checks that a seek to each frame plays what decoding straight
 // through has there, to within tol.
 func seekLands(t *testing.T, b []byte, ref []float32, tol float64, frames ...int64) {
@@ -49,6 +62,37 @@ func snr(got, ref []float32) float64 {
 		noise += d * d
 	}
 	return 10 * math.Log10(sig/noise)
+}
+
+// A FLAC after a large ID3 tag plays the same samples as one without it.
+// The tag's size is a syncsafe word: adding the ten header bytes after ORing
+// its shifted bytes together used to land eight bytes early.
+func TestFLACID3TagSize(t *testing.T) {
+	b := readFixture(t, "seek.flac")
+	ref := decodeAll(t, b)
+	tagged := append(id3Prefix(1<<21+34), b...)
+	got := decodeAll(t, tagged)
+	if len(got) != len(ref) {
+		t.Fatalf("decoded %d samples of %d", len(got), len(ref))
+	}
+	if d := maxDiff(got, ref); d != 0 {
+		t.Errorf("off by up to %.4f", d)
+	}
+}
+
+// An ADTS AAC after a large ID3 tag plays the same samples as one without
+// it, for the same syncsafe-size reason.
+func TestADTSID3TagSize(t *testing.T) {
+	b := readFixture(t, "seek.aac")
+	ref := decodeAll(t, b)
+	tagged := append(id3Prefix(1<<21+34), b...)
+	got := decodeAll(t, tagged)
+	if len(got) != len(ref) {
+		t.Fatalf("decoded %d samples of %d", len(got), len(ref))
+	}
+	if d := maxDiff(got, ref); d > 0.05 {
+		t.Errorf("off by up to %.4f", d)
+	}
 }
 
 // An ALAC .m4a plays exactly the samples it was encoded from, the first two

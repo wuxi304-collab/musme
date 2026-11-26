@@ -1,6 +1,7 @@
 package player
 
 import (
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -156,6 +157,41 @@ func TestFLACMetadataLength(t *testing.T) {
 		t.Fatal(err)
 	}
 	if d := maxDiff(buf[:n], ref); d != 0 {
+		t.Errorf("off by up to %.4f", d)
+	}
+}
+
+// Bytes after the last promised sample are trailing padding, not another
+// frame: a FLAC with a tail of junk still ends at EOF once all its samples
+// have played.
+func TestFLACTrailingBytes(t *testing.T) {
+	b := readFixture(t, "seek.flac")
+	ref := decodeAll(t, b)
+	trailing := append(append([]byte(nil), b...), []byte("not a frame")...)
+	s, err := openStream(downloaded(trailing), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var out []float32
+	buf := make([]float32, 4096)
+	for {
+		n, err := s.Read(buf)
+		out = append(out, buf[:n]...)
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatalf("after %d samples: %v", len(out), err)
+		}
+		if n == 0 {
+			t.Fatalf("no progress after %d samples", len(out))
+		}
+	}
+	if len(out) != len(ref) {
+		t.Fatalf("decoded %d samples of %d", len(out), len(ref))
+	}
+	if d := maxDiff(out, ref); d != 0 {
 		t.Errorf("off by up to %.4f", d)
 	}
 }

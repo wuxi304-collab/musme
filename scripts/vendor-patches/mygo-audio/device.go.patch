@@ -58,11 +58,17 @@ var output struct {
 }
 
 // SetOutputDevice asks for the output with this ID, or "" for the system's
-// default. It returns an error only when the platform cannot choose at all.
+// default. It returns an error only when the platform cannot choose at all,
+// or has no device with that ID: a device that is refused is not asked for
+// afterwards, so a stale ID in the settings cannot leave the output pinned
+// to something that is not there.
 //
 // The output opens the device the next time it opens, which while playing is
 // at once: what plays moves to the new device, a buffer later.
 func SetOutputDevice(id string) error {
+	if err := setOutputDevice(id); err != nil {
+		return err
+	}
 	output.mu.Lock()
 	changed := output.wanted != id
 	output.wanted = id
@@ -73,7 +79,7 @@ func SetOutputDevice(id string) error {
 	if changed {
 		wakeOutputForDevice()
 	}
-	return setOutputDevice(id)
+	return nil
 }
 
 // OutputDevice returns the ID asked for, "" for the system's default.

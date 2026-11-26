@@ -34,13 +34,14 @@ func init() {
 // frame of sound asked for by its header, near where the bytes say it is,
 // and decodes from there.
 type decoder struct {
-	r     io.ReadSeeker
-	info  *meta.StreamInfo
-	start int64 // the first frame's byte, after the metadata
-	size  int64
-	br    *bufio.Reader
-	skip  int64     // frames to drop, after a seek
-	pend  []float32 // decoded, and not yet read: stereo
+	r       io.ReadSeeker
+	info    *meta.StreamInfo
+	start   int64 // the first frame's byte, after the metadata
+	size    int64
+	br      *bufio.Reader
+	skip    int64     // frames to drop, after a seek
+	pend    []float32 // decoded, and not yet read: stereo
+	decoded int64     // frames of sound handed to the reader so far
 }
 
 // NewDecoder returns a decoder of the FLAC file r holds, after an ID3 tag
@@ -90,7 +91,11 @@ func skipID3(r io.ReadSeeker) (int64, error) {
 	if _, err := io.ReadFull(r, b[:]); err != nil || string(b[:3]) != "ID3" {
 		return 0, nil
 	}
-	return 10 + int64(b[6]&0x7f)<<21 | int64(b[7]&0x7f)<<14 | int64(b[8]&0x7f)<<7 | int64(b[9]&0x7f), nil
+	// Parenthesize the syncsafe word before adding the header: << binds
+	// tighter than +, while | binds looser, so 10 + a<<21 | b<<14 used to
+	// OR the 10 into only the first term and skipped eight bytes too few.
+	size := int64(b[6]&0x7f)<<21 | int64(b[7]&0x7f)<<14 | int64(b[8]&0x7f)<<7 | int64(b[9]&0x7f)
+	return 10 + size, nil
 }
 
 // dataStart returns where the first frame starts, after the "fLaC" at off
@@ -168,6 +173,12 @@ func parse(r io.Reader, info *meta.StreamInfo) (f *frame.Frame, err error) {
 
 func (d *decoder) Read(dst []float32) (int, error) {
 	for len(d.pend) == 0 {
+		// Some writers leave padding or a stale frame after the samples
+		// STREAMINFO promised. Once all of those have been handed out, the
+		// rest is trailing bytes, not another frame to decode.
+		if total := int64(d.info.NSamples); total > 0 && d.decoded >= total {
+			return 0, io.EOF
+		}
 		f, err := parse(d.br, d.info)
 		if err != nil {
 			if err == io.ErrUnexpectedEOF {
@@ -178,6 +189,7 @@ func (d *decoder) Read(dst []float32) (int, error) {
 		drop := min(d.skip, int64(f.BlockSize))
 		d.skip -= drop
 		d.pend = stereo(d.pend[:0], f, int(drop))
+		d.decoded += int64(f.BlockSize) - drop
 	}
 	n := copy(dst[:len(dst)/2*2], d.pend)
 	d.pend = d.pend[n:]
@@ -222,6 +234,7 @@ func (d *decoder) SetPosition(target int64) error {
 		}
 	}
 	d.skip, d.pend = target-lo, d.pend[:0]
+	d.decoded = target
 	return d.at(loOff)
 }
 
