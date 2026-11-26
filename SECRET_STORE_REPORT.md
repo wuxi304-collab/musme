@@ -165,10 +165,10 @@ before all still pass without changes.
   out; a fresh sign-in is needed. That is how DPAPI works, and it is safer than
   a token that travels with the folder.
 * **Redaction is of stored values only**, as in §4.
-* **No checksum for a source zipball**, because GitHub does not publish one
-  for it (`install.go:download`). The zip is still
-  fetched over https from a GitHub host and checked to be a plugin that
-  compiles.
+* **No GitHub-published checksum for a source zipball**, because GitHub does
+  not publish one for it (`install.go:download`). R0-6 closes this by
+  resolving the tag to an immutable commit and checking every delivered file
+  against that commit's git tree blob SHAs. See `PLUGIN_SUPPLY_CHAIN_REPORT.md`.
 * **Local tampering with an installed plugin is not detected.** The archive is
   checked at download time against GitHub's digest when it has one; nothing
   re-checks the installed folder on every start, since a plugin is free to
@@ -188,7 +188,7 @@ before all still pass without changes.
 | Default least privilege | PASS | No permission means no network and no spawn; unchanged |
 | No arbitrary external programs without the listener's grant | PASS | Manifest permission and `granted.json`, both required |
 | No local audio upload | PASS | `fetch` refuses non-web schemes even under `*` |
-| Update source and integrity | PARTIAL | https and GitHub hosts, digest when GitHub publishes one; no digest for source zipballs |
+| Update source and integrity | PASS | https/GitHub hosts and redirects, immutable commit, asset digest when published, git-tree blob verification for source zipballs |
 | Update failure rollback | PASS | Pre-existing rename-out/in, exercised by install tests |
 | Updater gated on a signed feed | PASS | `mygo.Updater.Enabled()` |
 | Plugin check recorded when finished | PASS | `PluginsChecked` moved to completion |

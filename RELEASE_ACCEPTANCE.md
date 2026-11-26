@@ -259,7 +259,7 @@ API.
 | Default least privilege | PASS | No permission → no `fetch`, no `spawn`; existing tests, unchanged |
 | No external programs without a grant | PASS | Manifest permission and `granted.json` both required |
 | No local audio upload | PASS | `TestFetchCannotReadLocalFiles`; `*` still refuses `file:` |
-| Update source and integrity | PARTIAL | https + GitHub hosts, redirect check, digest when GitHub publishes one; no digest for source zipballs |
+| Update source and integrity | PASS | https + GitHub hosts, redirect check, immutable commit, asset digest when published, git-tree verification for source zipballs |
 | Update failure rollback | PASS | Install's rename-out/in, prior install tests |
 | Updater gated on a signed feed | PASS | `useUpdater` returns unless `mygo.Updater.Enabled()` |
 | Plugin check timestamp honest | PASS | `PluginsChecked` written on completion, not before the request |
@@ -428,5 +428,7 @@ keeps an explicit verdict instead of being rounded up.
 
 **Verdict: `1.0.3-dev`, not a stable release.** Audible playback is still
 **NOT_TESTED** (§2.1); output switching and USB hot-plug are **NOT_TESTED**
-(§3), GPU utilisation is **NOT_TESTED** (§6), and plugin source-zipball update
-integrity is **PARTIAL** (§5). Those are honest open gates, not hidden failures.
+(§3), GPU utilisation is **NOT_TESTED** (§6), and plugin publisher signatures
+are **NOT_IMPLEMENTED**. Source-zipball integrity is now **PASS** by git-tree
+verification (§5, `PLUGIN_SUPPLY_CHAIN_REPORT.md`). Those are honest open
+gates, not hidden failures.

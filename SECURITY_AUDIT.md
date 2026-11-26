@@ -97,8 +97,10 @@ plugin is loaded only when `mygo.Updater.Enabled()` says the build has a
 signed feed; installer requests are restricted to https and GitHub hosts with
 the same rule on redirects, and GitHub's asset digest is verified when it is
 published. `spawn` still requires both a manifest permission and the
-listener's grant. Source zipballs have no publisher digest, so that case is
-**PARTIAL**, not a claim of full integrity verification.
+listener's grant. Source zipballs have no publisher digest, so R0-6 resolves
+the tag to an immutable commit and verifies the delivered files against that
+commit's git tree; see `PLUGIN_SUPPLY_CHAIN_REPORT.md`. Publisher signatures
+remain **NOT_IMPLEMENTED**.
 
 macOS and Linux keep plain envelopes — the interface is there, no keychain
 backend was added or tested.
