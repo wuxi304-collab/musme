@@ -1,0 +1,39 @@
+Window: "musme", App: musme.exe.
+	0 窗口 musme Secondary Actions: Raise
+		1 窗格
+		2 窗格
+		3 窗格 (focused)
+			4 组合框 搜索 Secondary Actions: Expand, Collapse
+			5 窗格
+				6 按钮 首页
+				7 按钮 歌曲
+				8 按钮 专辑
+				9 按钮 歌手
+				10 按钮 我喜欢的音乐
+				11 按钮 我的歌单 Secondary Actions: Expand, Collapse
+				12 按钮 新建歌单
+			13 按钮 插件
+			14 按钮 设置
+			15 文本 添加音乐文件夹
+			16 文本 选择存放音乐的位置，歌曲都会出现在这里：MP3、FLAC、Ogg、WAV 与 M4A 文件，连同标签、封面和歌词。
+			17 按钮 添加音乐文件夹
+			18 文本 未在播放
+			19 按钮 随机播放
+			20 按钮 上一首
+			21 按钮 播放/暂停
+			22 按钮 下一首
+			23 按钮 循环
+			24 文本 0:00
+			25 滑块 播放进度 Value: 0
+			26 文本 0:00
+			27 按钮 歌词
+			28 按钮 播放队列
+			29 按钮 音量
+		30 标题栏 Value: "musme"
+			31 菜单栏 系统 ID: MenuBar
+				32 菜单项 系统 Secondary Actions: Expand, Collapse
+			33 按钮 最小化
+			34 按钮 最大化
+			35 按钮 关闭
+
+The focused UI element is 3 窗格.

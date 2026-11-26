@@ -1,0 +1,95 @@
+# musme Design & Experience — Feature Matrix
+
+**Status:** D0 capability inventory. Existing release evidence is cited where available; design-iteration work is not marked complete until its code and runtime checks pass.
+
+## 1. Reading the matrix
+
+- **Must** means the Design & Experience acceptance depends on it.
+- **Optional** means it may remain unavailable if the UI says so truthfully.
+- **Skip consequence** states what is lost or what must be shown instead; it prevents a missing capability from being disguised as a completed one.
+
+## 2. Playback and library
+
+| Capability | Must? | Current evidence | Design-iteration target | Skip consequence |
+|---|---|---|---|---|
+| Real local playback | Yes | `RELEASE_ACCEPTANCE.md` §2: decoder/device/clock tests PASS; audible listening NOT_TESTED | Preserve the existing engine and shared player state | Cannot ship the player as audibly verified |
+| Stable track ID | Yes | `RELEASE_ACCEPTANCE.md` §3: UUID migration, rename/move and favorites PASS | Use IDs for favorite, queue and history | Favorites/playlists can attach to the wrong file |
+| Output device selection | Yes | `RELEASE_ACCEPTANCE.md` §4: enumeration, pinning and persistence PASS | Expose through a dedicated device control | Users cannot choose a real endpoint |
+| Hot-plug recovery | No | §4: NOT_TESTED, one render endpoint | Keep error/fallback truthful | Must remain NOT_TESTED; do not claim support |
+| WASAPI exclusive / bit-perfect | No | §4: not attempted | Hide or mark unsupported | Never label shared mode as bit-perfect |
+| Progress seek | Yes | §2: seek test PASS | Click/drag/keyboard with preview/commit separation | Core player interaction is incomplete |
+| Queue and transport | Yes | Existing native player bar and tests | One shared model across bar/stage/drawers | UI can show contradictory playback state |
+| Favorites and playlists | Yes | §3: stable ID behavior PASS | Real actions on home, rows and stage | Home actions become decorative |
+| Real cover artwork | Yes | Existing artwork cache and source data | Track/album art or original placeholder | Do not use concept-image covers |
+| Audible listening | Yes for release | §2.1: NOT_TESTED | User listening check on an isolated build | Keep build `1.0.3-dev`; no audible PASS claim |
+
+## 3. Signal / quality truthfulness
+
+| Capability | Must? | Current evidence | Design-iteration target | Skip consequence |
+|---|---|---|---|---|
+| Source format | Yes | Existing local source metadata | Show actual source extension/container | Show Unknown; never infer lossless |
+| Decoded PCM | Yes when known | Player metrics expose stream/device data | Show real sample rate/channels/format | Show Unknown |
+| DSP / resampling | Yes when known | No complete UI inventory yet | Display only implemented stages | Mark not implemented/unknown |
+| Output API / negotiated format | Yes | §4: WASAPI mix format measured | Show actual API and negotiated format | Do not copy values from concept art |
+| Device name | Yes | §4: real endpoint enumeration | Dedicated device entry and picker | Show system default only if that is the real state |
+| Quality detail surface | Yes | Existing player bar has no complete inspector | Native popover/sidebar with known fields | No fake quality badge |
+
+## 4. Lyrics
+
+| Capability | Must? | Current evidence | Design-iteration target | Skip consequence |
+|---|---|---|---|---|
+| QRC / Folia / enhanced LRC / TTML | Yes | `RELEASE_ACCEPTANCE.md` §1.4 and lyric tests | Reuse existing parsers | Do not build a second parser |
+| Bilingual lyrics | Yes | Existing parser tests | Original/translation toggle | Mark unavailable if source lacks translation |
+| Timed seek | Yes | Existing player clock and parser | Click valid timestamp, immediate relocation | Untimed text must not seek |
+| Per-word timing | Optional | Parser support exists for supported sources | Use only real word timestamps | Fall back to per-line; never synthesize timing |
+| Offset | Yes | Existing lyric offset capability | Persist app-level offset by default | Do not modify music files without authorization |
+| Sidecar/tag editing | Optional | Existing capability must be verified in code | Draft, undo, preview and explicit write authorization | Keep read-only if safe editing is not implemented |
+| Instrumental / missing distinction | Yes | Parser/model states need UI mapping | Separate empty and instrumental states | Do not show a generic error or fake lyrics |
+
+## 5. Vault / audit
+
+| Capability | Must? | Current evidence | Design-iteration target | Skip consequence |
+|---|---|---|---|---|
+| Read-only library audit | Yes | `LIBRARY_AUDIT.md` and local index | Compact home strip plus full audit route | Keep existing audit entry; no invented summary |
+| Metric filtering | Yes | Existing audit UI | Metric opens matching filtered records | Metric must not be a dead button |
+| Unknown vs zero | Yes | Data model distinction to verify | Explicit Unknown/未扫描 and 0 | Never render missing data as zero |
+| Duplicate detection | Optional | Existing audit capabilities to verify | Read-only suspected-duplicate list | Never auto-merge |
+| File availability / technical metadata | Yes when scanned | Existing index fields | Show scanned evidence and timestamp | Mark not scanned |
+| Batch mutation / deletion | No | Out of scope for this UI iteration | Keep default read-only | No delete/move/re-encode/upload action |
+| Report export | Optional | Existing export capability to verify | Export existing audit result | Mark unavailable rather than simulate progress |
+
+## 6. Lens / command palette
+
+| Capability | Must? | Current evidence | Design-iteration target | Skip consequence |
+|---|---|---|---|---|
+| Ctrl+K local palette | Yes | Not yet verified in source | App-scoped command with conflict check | Omit only with documented shortcut conflict |
+| Song/album/artist/playlist search | Yes | Existing search UI/model | Reuse real search and stable IDs | Do not show unverified commands |
+| Settings commands | Yes | Existing routes/settings | Open real pages/actions | No placeholder command rows |
+| Keyboard navigation | Yes | MyGo native controls | Up/down/Enter/Escape, focus restore | Palette is not acceptable |
+| Stale result cancellation | Yes | Search job behavior to verify | Reject obsolete results | Avoid stale/wrong track actions |
+| LLM / network assistant | No | Not part of the product | None | Do not add a resident service |
+
+## 7. Pulse / Flow / Lab
+
+| Capability | Must? | Current evidence | Design-iteration target | Skip consequence |
+|---|---|---|---|---|
+| Hover/selection micro-interaction | Yes | MyGo animation API available | 120/160 ms, reduced-motion aware | Immediate state change is acceptable fallback |
+| Drawer transition | Yes | Existing overlay/sidebar patterns | 220 ms, reversible, stop when settled | Direct display under reduced motion |
+| Cover-to-stage | Yes | Existing playback stage | 320 ms reversible transition | No positional animation under reduced motion |
+| Real audio-reactive visual | Optional | No safe UI sampling point confirmed | Only real PCM, bounded and off audio thread | Static progress plus “not implemented” |
+| Smoke progress / smoke background | Optional | Existing three Lab toggles | Preserve persisted compatibility, default off | Do not silently remove user settings |
+| Economy mode | Yes | Settings model to verify | Lower animation rate/stop nonessential effects | Reduced motion remains mandatory |
+| Lab preview | Yes | Existing Lab is toggle-only | Real setting preview; synthetic content marked Demo | Do not send fake state to player |
+| Restore defaults | Yes | Settings reset behavior to verify | Reset experimental settings only | Never reset security/infrastructure controls |
+| Stable ID / secret / source verification toggles | No | Security mechanisms already implemented | Read-only status in relevant pages | Must not become disableable experiments |
+
+## 8. Security and release constraints
+
+| Capability | Must? | Current evidence | Design-iteration target | Skip consequence |
+|---|---|---|---|---|
+| Plugin source verification | Yes | `PLUGIN_SUPPLY_CHAIN_REPORT.md` | Keep enforced and auditable | No release with weakened verification |
+| Secret encryption | Yes | `SECRET_STORE_REPORT.md` | Keep storage sealed | No plaintext credential migration regression |
+| Real library read-only | Yes | `FILE_INTEGRITY_DIFF.md` | Before/after scan snapshot | Stop and investigate any modification |
+| No cgo | Yes | Go module and build baseline | Preserve `CGO_ENABLED=0` builds | Do not introduce native dependencies |
+| Existing release gates | Yes | `RELEASE_ACCEPTANCE.md` | Inherit, do not replace | Design acceptance cannot override release acceptance |
+| Formal version bump / publish | No | Current `1.0.3-dev` | Keep Design & Experience dev label | No unauthorized release |
