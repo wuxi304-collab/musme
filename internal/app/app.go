@@ -143,9 +143,12 @@ type app struct {
 	radioStarting string // the radio asked for its first songs, or ""
 	stationAt     int    // which of a few stations their switch has chosen
 
-	volume     float64
-	volumeOpen bool // the volume popover of the player bar shows
-	mutedFrom  float64
+	volume         float64
+	volumeOpen     bool // the volume popover of the player bar shows
+	signalOpen     bool // measured playback details show
+	homeSignalOpen bool // Listening Home's Signal popover shows
+	signalList     ui.ListState
+	mutedFrom      float64
 
 	rowBars barState
 	// underTop and underBottom say whether the page has content under its

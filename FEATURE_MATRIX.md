@@ -1,6 +1,6 @@
 # musme Design & Experience — Feature Matrix
 
-**Status:** D0 capability inventory. Existing release evidence is cited where available; design-iteration work is not marked complete until its code and runtime checks pass.
+**Status:** D0 capability inventory with D1/D2 implementation evidence. Design-iteration work is not marked complete until its code and runtime checks pass.
 
 ## 1. Reading the matrix
 
@@ -14,12 +14,12 @@
 |---|---|---|---|---|
 | Real local playback | Yes | `RELEASE_ACCEPTANCE.md` §2: decoder/device/clock tests PASS; audible listening NOT_TESTED | Preserve the existing engine and shared player state | Cannot ship the player as audibly verified |
 | Stable track ID | Yes | `RELEASE_ACCEPTANCE.md` §3: UUID migration, rename/move and favorites PASS | Use IDs for favorite, queue and history | Favorites/playlists can attach to the wrong file |
-| Output device selection | Yes | `RELEASE_ACCEPTANCE.md` §4: enumeration, pinning and persistence PASS | Expose through a dedicated device control | Users cannot choose a real endpoint |
+| Output device selection | Yes | `RELEASE_ACCEPTANCE.md` §4: enumeration, pinning and persistence PASS | D2 Signal opens Settings → Playback; real click-route test PASS | Users cannot choose a real endpoint |
 | Hot-plug recovery | No | §4: NOT_TESTED, one render endpoint | Keep error/fallback truthful | Must remain NOT_TESTED; do not claim support |
 | WASAPI exclusive / bit-perfect | No | §4: not attempted | Hide or mark unsupported | Never label shared mode as bit-perfect |
 | Progress seek | Yes | §2: seek test PASS | Click/drag/keyboard with preview/commit separation | Core player interaction is incomplete |
 | Queue and transport | Yes | Existing native player bar and tests | One shared model across bar/stage/drawers | UI can show contradictory playback state |
-| Favorites and playlists | Yes | §3: stable ID behavior PASS | Real actions on home, rows and stage | Home actions become decorative |
+| Favorites and playlists | Yes | §3: stable ID behavior PASS; D2 recent-card actions PASS | Real actions on home, rows and stage | Home actions become decorative |
 | Real cover artwork | Yes | Existing artwork cache and source data | Track/album art or original placeholder | Do not use concept-image covers |
 | Audible listening | Yes for release | §2.1: NOT_TESTED | User listening check on an isolated build | Keep build `1.0.3-dev`; no audible PASS claim |
 
@@ -27,12 +27,12 @@
 
 | Capability | Must? | Current evidence | Design-iteration target | Skip consequence |
 |---|---|---|---|---|
-| Source format | Yes | Existing local source metadata | Show actual source extension/container | Show Unknown; never infer lossless |
-| Decoded PCM | Yes when known | Player metrics expose stream/device data | Show real sample rate/channels/format | Show Unknown |
-| DSP / resampling | Yes when known | No complete UI inventory yet | Display only implemented stages | Mark not implemented/unknown |
-| Output API / negotiated format | Yes | §4: WASAPI mix format measured | Show actual API and negotiated format | Do not copy values from concept art |
-| Device name | Yes | §4: real endpoint enumeration | Dedicated device entry and picker | Show system default only if that is the real state |
-| Quality detail surface | Yes | Existing player bar has no complete inspector | Native popover/sidebar with known fields | No fake quality badge |
+| Source format | Yes | Existing local/source metadata | D2 uses decoded format or source-declared stream type; suffix is not quality evidence | Show Unknown; never infer lossless |
+| Decoded PCM | Yes when known | Player metrics expose stream/device data | D2 shows real sample rate/channels/format only after local decoded frames exist | Show Unknown before decoding and for remote sources |
+| DSP / resampling | Yes when known | DSP/PEQ not implemented; endpoint format is measured | D2 marks DSP/PEQ Not implemented and reports endpoint conversion, not app-side resampling | Mark not implemented/unknown |
+| Output API / negotiated format | Yes | §4: WASAPI mix format measured | D2 shows actual API and negotiated format only after local decoding | Do not copy values from concept art |
+| Device name | Yes | §4: real endpoint enumeration | D2 inspector plus Output Settings route to existing picker | Show Unknown until measured; never claim exclusive/bit-perfect |
+| Quality detail surface | Yes | D2 native Signal popover; logic and visible-geometry tests PASS | Source-declared quality plus measured playback fields | No fake quality badge; native DPI/audible checks remain D5 |
 
 ## 4. Lyrics
 
@@ -50,7 +50,7 @@
 
 | Capability | Must? | Current evidence | Design-iteration target | Skip consequence |
 |---|---|---|---|---|
-| Read-only library audit | Yes | `LIBRARY_AUDIT.md` and local index | Compact home strip plus full audit route | Keep existing audit entry; no invented summary |
+| Read-only library audit | Yes | `LIBRARY_AUDIT.md` and local index; D2 home strip uses real scan/count state | D2 strip implemented; full Vault audit route remains D4 | Keep existing audit entry; no invented summary |
 | Metric filtering | Yes | Existing audit UI | Metric opens matching filtered records | Metric must not be a dead button |
 | Unknown vs zero | Yes | Data model distinction to verify | Explicit Unknown/未扫描 and 0 | Never render missing data as zero |
 | Duplicate detection | Optional | Existing audit capabilities to verify | Read-only suspected-duplicate list | Never auto-merge |

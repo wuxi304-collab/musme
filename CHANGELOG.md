@@ -15,6 +15,7 @@ Not a stable release. It becomes `1.0.3` only when every gate in
 - A cross-platform secret store with Windows DPAPI, sealed plugin credentials at rest, migration of plaintext values and log redaction (`SECRET_STORE_REPORT.md`).
 - pprof and runtime-metric hooks, large-index benchmarks and a goroutine-leak test; no product behaviour changed for a number (`PERFORMANCE_PROFILE.md`).
 - Lyric source, format and match-failure reason in the view, a global time offset, and an original/translation toggle. The 1.0.2 parsers are unchanged behind `*Info` wrappers (`PLAYBACK_VALIDATION.md` §8).
+- Listening Home with real continue-listening transport, recent/playlist shelves, local-index status and compact-layout controls; native Signal shows only declared or measured playback fields and opens the existing output settings (`UI_REGRESSION.md` §8).
 
 ### Fixed
 
@@ -23,11 +24,14 @@ Not a stable release. It becomes `1.0.3` only when every gate in
 - Likes, playlists and history no longer break when a file is renamed or moved; away tracks keep their place and are marked unavailable.
 - Plugin tokens are no longer left in plain JSON in the user's data directory.
 - The updater plugin is no longer loaded for a build with no signed feed, and the plugin check timestamp is written when the check finishes.
+- Signal no longer reports device/PCM counters before decoding or applies them to remote playback; source container/quality remain source-declared rather than inferred from a suffix.
+- Home recent-card clicks now perform their real play action, and Signal/volume popovers no longer remain open over one another.
 
 ### Notes
 
 - Version stays `1.0.3-dev`: the endpoint meter proves samples entered the mix, not that a speaker was heard. Manual acceptance steps are in `PLAYBACK_VALIDATION.md` §6.
 - The installed 1.0.1 was not overwritten; this build was generated as a separate artifact.
+- D2 visual evidence is headless Tester output at 1440×900 and 900×700 logical px. Native DPI, GPU, hot-plug and audible checks remain **NOT_TESTED**; the version remains `1.0.3-dev`.
 
 ## [1.0.2] - 2026-11-25
 

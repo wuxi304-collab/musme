@@ -1,6 +1,6 @@
 # musme Design & Experience — Component Map
 
-**Status:** D0 source audit; stage work is recorded per component.
+**Status:** D0 audit and D1/D2 implementation recorded; D3–D5 remain pending.
 
 ## 1. Root and identity
 
@@ -33,9 +33,9 @@
 | Component | Existing implementation | Contract / planned change |
 |---|---|---|
 | Scrubber | `internal/app/ui_player.go:31–130` | Keep drag preview separate from committed seek; preserve keyboard behavior |
-| Player bar | `internal/app/ui_player.go:368–473` | D2 92 px shell and truthful Signal entry; shared `player.Player` state |
-| Volume and device | `internal/app/ui_player.go:180–331`; settings playback page | Keep independent volume; D2 device/Signal surface uses real enumerated endpoints |
-| Playback metrics | `internal/player/metrics.go:60–149` | D2 source of Signal fields; missing values remain Unknown |
+| Player bar | `internal/app/ui_player.go:369` | D2 92 px shell and truthful Signal entry; shared `player.Player` state; Signal, volume and Home Signal are mutually exclusive |
+| Volume and device | `internal/app/ui_player.go:180`; `ui_settings.go:459` | Volume remains independent; Signal's Output Settings action opens the existing real endpoint selector |
+| Playback metrics | `internal/player/metrics.go:60–149`; `internal/app/ui_signal.go:38` | D2 source of Signal fields; missing values remain Unknown; remote playback does not claim local measurements |
 | Spectrum | `internal/player/stream.go:660–803` | Reuse real 1024-point FFT; never synthesize activity |
 | Now Playing | `internal/app/ui_nowplaying.go` | D3 preserves morph/throw/reduced-motion path and player clock |
 | Lyrics timeline | `internal/app/ui_nowplaying.go` | Reuse parsers and valid timestamp seek only |
@@ -46,8 +46,8 @@
 
 | Surface | Source of truth | Stage |
 |---|---|---|
-| Listening Home | `library.recent`, source `home`, saved albums/playlists, current player queue | D2 |
-| Signal inspector | `player.Metrics`, actual output enumeration | D2 |
+| Listening Home | `internal/app/ui_pages.go:77`; `library.recent`, source `home`, current player queue | D2 implemented: real continue state, shortcuts, local index strip and horizontal shelves |
+| Signal inspector | `internal/app/ui_signal.go:38`, `:168`; `player.Metrics`, actual output enumeration | D2 implemented: known fields only, local/remote separation and real Settings route |
 | Vault | Existing local index/audit readers; read-only | D4 |
 | Lens | Existing search model and routes; local actions only | D4 |
 | Lab preview | Persisted experimental settings and actual visual components | D3 |
@@ -61,6 +61,8 @@
 | `design-evidence/baseline/home-empty-accessibility.txt` | Same surface | Native accessible labels/actions captured |
 | `design-evidence/baseline/lab.png` | Separate settings window | Existing three persisted experiment toggles |
 | Kit `references/*.png` | Supplied visual references | Reference only; not runtime evidence or asset source |
+| `design-evidence/d2/d2-home-{light,dark,narrow}.png` | Listening Home in headless MyGo Tester | D2 1440×900 light/dark and 900×700 narrow; generated test data, not native DPI evidence |
+| `design-evidence/d2/d2-signal-{light,dark,narrow}.png` | Signal popover in headless MyGo Tester | D2 known/unknown fields and compact scroll layout; native runtime acceptance remains D5 |
 
 ## 6. Implementation boundaries
 

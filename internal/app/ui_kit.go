@@ -14,6 +14,7 @@ import (
 type palette struct {
 	dark      bool
 	bg        ui.Color // the content's background
+	surface   ui.Color
 	sidebar   ui.Color // under the sidebar where no material shows
 	text      ui.Color
 	muted     ui.Color
@@ -57,6 +58,7 @@ func paletteFor(t *ui.Theme) palette {
 		return palette{
 			dark:      true,
 			bg:        ui.Hex("#171819"),
+			surface:   ui.Hex("#232426"),
 			sidebar:   ui.Hex("#1D1E20"),
 			text:      ui.Hex("#F1EFEB"),
 			muted:     ui.Hex("#A09D96"),
@@ -76,6 +78,7 @@ func paletteFor(t *ui.Theme) palette {
 	}
 	return palette{
 		bg:        ui.Hex("#F7F5F2"),
+		surface:   ui.Hex("#FCFBF9"),
 		sidebar:   ui.Hex("#F0EDE9"),
 		text:      ui.Hex("#242321"),
 		muted:     ui.Hex("#746F69"),
@@ -173,7 +176,7 @@ func roundButton(c *ui.Context, size float32, color ui.Color, label string) ui.E
 
 // pillButton is a rounded button with an icon and a label.
 func pillButton(c *ui.Context, icon *ui.SVG, label string, bg, fg ui.Color) ui.Element {
-	b := ui.ButtonBase(c).Height(36).PaddingX(18).Gap(8).Radius(999).AlignItems(ui.Center).TextColor(fg)
+	b := ui.ButtonBase(c).Height(40).PaddingX(18).Gap(8).Radius(999).AlignItems(ui.Center).TextColor(fg)
 	fill := bg
 	if b.Hovered() {
 		fill = bg.Mix(ui.RGB(255, 255, 255), 0.12)
@@ -259,20 +262,6 @@ func clock(d time.Duration) string {
 	}
 	s := int(d.Round(time.Second) / time.Second)
 	return fmt.Sprintf("%d:%02d", s/60, s%60)
-}
-
-// greeting returns what to say at this hour.
-func greeting(now time.Time) string {
-	switch h := now.Hour(); {
-	case h < 5:
-		return T("Good night")
-	case h < 12:
-		return T("Good morning")
-	case h < 18:
-		return T("Good afternoon")
-	default:
-		return T("Good evening")
-	}
 }
 
 // bars draws n bars of an equalizer in r, from the levels of what plays,

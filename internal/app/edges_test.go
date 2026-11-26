@@ -13,10 +13,12 @@ import (
 	"musme/internal/music"
 )
 
-// longHome gives the app enough playlists for its Home to scroll.
+// longHome gives the app enough shelves for its Home to scroll.
 func longHome(a *app) {
 	for i := range 40 {
 		a.mine = append(a.mine, music.Playlist{ID: fmt.Sprint(i + 1), Name: "歌单", Mine: true})
+		track := music.Track{ID: fmt.Sprint(100 + i), Name: fmt.Sprintf("曲目%d", i+1)}
+		a.library.recent = append(a.library.recent, track)
 	}
 	a.mineCollapsed = true
 }

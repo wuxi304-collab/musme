@@ -35,29 +35,16 @@ func (a *app) section(c *ui.Context, title string) ui.Element {
 	return ui.Text(c, title).FontSize(19).FontWeight(700).LetterSpacing(-0.3).Margin(34, 0, 14, 0)
 }
 
-// homeHello is the heading of Home: a greeting, to whoever is signed in, and
-// the day.
-func (a *app) homeHello(c *ui.Context, now time.Time) {
-	hello := greeting(now)
-	if a.account != nil && a.account.Name != "" {
-		hello = Tf("%s, %s", hello, a.account.Name)
-	}
-	a.heading(c, hello, i18n.Today(now))
-}
-
 // homePage is what the source makes up itself, if it does; else what it played
 // lately and its playlists; else, with nothing yet, a way to get started.
 func (a *app) homePage(c *ui.Context) {
-	now := c.Now()
 	lib := a.library
 	if lib.home != nil && len(lib.home.Sections) > 0 {
-		a.browseRows(c, lib.home, "", func(c *ui.Context) { a.homeHello(c, now) })
+		a.browseRows(c, lib.home, "", a.listeningHomeHeader)
 		return
 	}
 	loading := lib.homeLoading || !lib.started || lib.accountUnknown()
-	// A source that makes up its own Home shows none of this one until it said
-	// it has none: its playlists, loaded first, would show here, then make way.
-	nothing := len(lib.recent) == 0 && len(lib.mine) == 0 && len(lib.saved) == 0 || lib.can("home") && loading
+	nothing := len(lib.recent) == 0 && len(lib.mine) == 0 && len(lib.saved) == 0 && a.pl.Current() == nil || lib.can("home") && loading
 	if nothing && !loading {
 		if lib.homeErr != "" {
 			a.centered(c, lib.homeErr, func() { a.loadHome(lib) })
@@ -70,29 +57,148 @@ func (a *app) homePage(c *ui.Context) {
 	ui.Scroll(c.Key(a.route)).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad-12, bottom+48, pagePad-12).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
 		a.startMark(c)
 		defer a.endMark(c)
-		ui.Box(c).PaddingX(12).Children(func() { a.homeHello(c, now) })
-		if nothing {
-			a.homeSkeleton(c, a.pageShimmer(c), lib.can("home"))
-			return
-		}
-		if len(lib.recent) > 0 {
-			ui.Box(c).PaddingX(12).Children(func() { a.section(c, T("Recently Played")).Margin(0, 0, 8, 0) })
-			recent := lib.recent[:min(len(lib.recent), 8)]
-			for i := range recent {
-				a.trackRow(c, recent, i, true, "")
+		ui.Column(c).PaddingX(12).Gap(20).Children(func() {
+			a.listeningHomeHeader(c)
+			if nothing {
+				a.homeSkeleton(c, a.pageShimmer(c), lib.can("home"))
+				return
 			}
+			if len(lib.recent) > 0 {
+				a.homeTrackShelf(c, T("Recently Played"), lib.recent)
+			}
+			lists := append(append([]music.Playlist(nil), lib.mine...), lib.saved...)
+			if len(lists) > 0 {
+				a.homePlaylistShelf(c, T("Playlists"), lists)
+			}
+		})
+	})
+}
+
+func (a *app) listeningHomeHeader(c *ui.Context) {
+	a.heading(c, T("Listening Home"), a.library.name())
+	a.continueListening(c)
+	a.homeShortcuts(c)
+	a.localLibraryStrip(c)
+}
+
+func (a *app) continueListening(c *ui.Context) {
+	tr := a.pl.Current()
+	if tr == nil {
+		return
+	}
+	p := a.pal
+	card := ui.Row(c.Key("continue")).Padding(16).Gap(16).Radius(16).Background(p.surface).Border(1, p.hairline).AlignItems(ui.Center)
+	card.ContextMenu(a.songItems(tr, ""))
+	card.Children(func() {
+		a.cover(c, tr.Album.ImageURL, 160, 72, 10)
+		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(5).Children(func() {
+			ui.Text(c, T("Continue Listening")).FontSize(12).FontWeight(600).TextColor(p.accent)
+			ui.Text(c, tr.Name).FontSize(20).FontWeight(700).SingleLine()
+			ui.Text(c, tr.ArtistNames()).FontSize(12.5).TextColor(p.muted).SingleLine()
+			progress := float32(0)
+			if d := a.pl.Duration(); d > 0 {
+				progress = float32(max(0, min(1, a.pl.Position()/d)))
+			}
+			ui.Box(c).Height(4).Radius(2).Background(p.press).Children(func() {
+				ui.Box(c).WidthPercent(progress * 100).Height(4).Radius(2).Background(p.accent)
+			})
+		})
+		label, icon := T("Resume"), iconPlay
+		if a.pl.Playing() {
+			label, icon = T("Pause"), iconPause
+		} else if a.pl.Position() == 0 {
+			label = T("Play")
 		}
-		lists := append(append([]music.Playlist(nil), lib.mine...), lib.saved...)
-		if len(lists) > 0 {
-			ui.Column(c).PaddingX(12).Children(func() {
-				a.section(c, T("Playlists"))
-				ui.Grid(c).Columns(a.columns(c, 168)).GapX(20).GapY(28).Children(func() {
-					for i := range lists {
-						a.playlistCard(c.Key(lists[i].ID), &lists[i])
+		ui.Row(c).Gap(8).Shrink(0).AlignItems(ui.Center).Children(func() {
+			if pillButton(c.Key("resume"), icon, label, p.accent, p.onAccent).Clicked() {
+				a.pl.TogglePlay()
+			}
+			a.songMenu(c.Key("continue-more"), tr, 18, p.muted)
+		})
+	})
+}
+
+func (a *app) homeShortcuts(c *ui.Context) {
+	p := a.pal
+	ui.Row(c).Gap(12).Wrap().Children(func() {
+		signal := pillButton(c.Key("signal"), iconWave, T("Signal"), p.hover, p.text)
+		if signal.Clicked() {
+			a.signalOpen, a.volumeOpen = false, false
+			a.homeSignalOpen = !a.homeSignalOpen
+		}
+		a.signalPopover(c, signal, &a.homeSignalOpen)
+		if a.pl.Current() != nil && pillButton(c.Key("lyrics"), iconLyrics, T("Lyrics"), p.hover, p.text).Clicked() {
+			a.nowPlaying, a.npPane = true, a.lyricsPaneChosen()
+		}
+	})
+}
+
+func (a *app) localLibraryStrip(c *ui.Context) {
+	if a.local == nil {
+		return
+	}
+	p := a.pal
+	label, detail := T("Not scanned"), T("No music folders yet")
+	if len(a.local.Folders()) > 0 {
+		detail = i18n.Songs(a.local.TrackCount())
+		label = T("Local Library")
+	}
+	if a.local.Scanning() {
+		label = T("Scanning…")
+		detail = Tf("%d songs found so far", a.local.TrackCount())
+	}
+	b := ui.ButtonBase(c.Key("local-library")).Height(56).Padding(10, 14).Gap(12).Radius(12).Border(1, p.hairline).
+		AlignItems(ui.Center).Label(T("Open Local Library"))
+	fill := p.surface
+	if b.Hovered() {
+		fill = p.hover
+	}
+	b.Background(b.AnimateColor("bg", fill, motionHover))
+	b.Children(func() {
+		ui.Box(c).Size(32, 32).Radius(8).Background(p.hover).Center().Children(func() {
+			ui.Icon(c, iconFolder).Size(16, 16).TextColor(p.accent)
+		})
+		ui.Column(c).Grow(1).Basis(0).Gap(2).Children(func() {
+			ui.Text(c, label).FontSize(13).FontWeight(600).SingleLine()
+			ui.Text(c, detail).FontSize(11.5).TextColor(p.muted).SingleLine()
+		})
+		ui.Icon(c, iconForward).Size(14, 14).TextColor(p.muted)
+	})
+	if b.Clicked() {
+		if len(a.local.Folders()) > 0 {
+			a.open(route{page: pageBrowse, src: local.ID, id: "songs"})
+		} else {
+			a.addMusicFolder()
+		}
+	}
+}
+
+func (a *app) homeTrackShelf(c *ui.Context, title string, tracks []music.Track) {
+	ui.Column(c).Gap(12).Children(func() {
+		a.section(c, title).Margin(0, 0, 0, 0)
+		ui.ScrollHorizontal(c.Key("recent-shelf")).Height(236).PaddingX(12).Gap(16).Children(func() {
+			for i := range tracks {
+				tr := &tracks[i]
+				play := func() { a.pl.PlayTrack(tracks, i) }
+				tile := ui.Box(c.Key(tr.ID)).Width(156).Shrink(0)
+				tile.Children(func() {
+					if a.coverCardWithOptions(c, tr.Name, tr.Album.ImageURL, iconNote, tr.ArtistNames(), play, tr, a.songItems(tr, "")) {
+						play()
 					}
 				})
-			})
-		}
+			}
+		})
+	})
+}
+
+func (a *app) homePlaylistShelf(c *ui.Context, title string, lists []music.Playlist) {
+	ui.Column(c).Gap(12).Children(func() {
+		a.section(c, title).Margin(0, 0, 0, 0)
+		ui.ScrollHorizontal(c.Key("playlist-shelf")).Height(236).PaddingX(12).Gap(16).Children(func() {
+			for i := range lists {
+				ui.Box(c.Key(lists[i].ID)).Width(156).Shrink(0).Children(func() { a.playlistCard(c, &lists[i]) })
+			}
+		})
 	})
 }
 
@@ -191,10 +297,19 @@ func (a *app) coverCard(c *ui.Context, name, cover, sub string, play func()) boo
 // coverCardWith is a card that shows icon if there's no cover to show, as a
 // source needn't have one.
 func (a *app) coverCardWith(c *ui.Context, name, cover string, icon *ui.SVG, sub string, play func()) bool {
+	return a.coverCardWithOptions(c, name, cover, icon, sub, play, nil, nil)
+}
+
+// coverCardWithOptions adds a track's favorite and context actions without
+// giving album and playlist cards controls they cannot use.
+func (a *app) coverCardWithOptions(c *ui.Context, name, cover string, icon *ui.SVG, sub string, play func(), tr *music.Track, menu func(*ui.Menu)) bool {
 	p := a.pal
 	// From the top: a grid stretches the cards of a row as tall as the
 	// tallest, whose name or line under it takes two lines.
 	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).Justify(ui.Start).FocusRing(false).Label(name)
+	if menu != nil {
+		card.ContextMenu(menu)
+	}
 	hovered := card.Hovered()
 	card.Children(func() {
 		art := ui.Box(c).AspectRatio(1).Radius(10)
@@ -215,6 +330,12 @@ func (a *app) coverCardWith(c *ui.Context, name, cover string, icon *ui.SVG, sub
 			}
 			if play != nil {
 				a.coverPlayButton(c, hovered, play)
+			}
+			if tr != nil && a.trackLib(tr).canLike(tr) {
+				ui.Box(c.Key("like")).Absolute().Top(6).Left(6).Size(40, 40).Radius(999).Center().
+					Background(p.surface.Alpha(0.9)).Children(func() {
+					a.likeButton(c, tr, 16, p.muted)
+				})
 			}
 		})
 		ui.Text(c, name).FontSize(13).FontWeight(500).MaxLines(2).LineHeight(1.35)

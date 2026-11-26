@@ -1,12 +1,16 @@
 package app
 
 import (
+	"encoding/binary"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
+	"musme/internal/i18n"
 	"musme/internal/local"
 	"musme/internal/music"
 )
@@ -240,17 +244,19 @@ func TestHomeFallsBackToRecentAndPlaylists(t *testing.T) {
 	a.mineCollapsed = true // for the card to be the one thing showing it
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if err := tt.Click("一"); err != nil {
-		t.Fatal(err)
-	}
-	if cur := a.pl.Current(); cur == nil || cur.ID != "1" {
-		t.Fatalf("playing %+v", cur)
-	}
 	if err := tt.Click("通勤"); err != nil {
 		t.Fatal(err)
 	}
 	if a.route != (route{page: pagePlaylist, src: "fake", id: "10"}) {
 		t.Errorf("opened %+v", a.route)
+	}
+	a.open(route{page: pageHome})
+	tt.Frame()
+	if err := tt.Click("一"); err != nil {
+		t.Fatal(err)
+	}
+	if cur := a.pl.Current(); cur == nil || cur.ID != "1" {
+		t.Fatalf("playing %+v", cur)
 	}
 }
 
@@ -374,4 +380,186 @@ func TestLibraryChangedReloadsWhatShows(t *testing.T) {
 		t.Fatalf("asked for %q", page)
 	}
 	until(t, ch, func() bool { return a.browses["top"].page.Title == "Page top" })
+}
+
+// Continue Listening drives the current queue entry, not a separate Home player.
+func TestContinueListeningControlsCurrentTrack(t *testing.T) {
+	a := newTestApp()
+	a.library.recent = []music.Track{song("7", "宝船", "DOUDOU")}
+	a.pl.Cue(a.library.recent)
+	a.pl.SetLyrics(nil)
+	a.pl.Seek(65 * time.Second)
+	tt := ui.NewTester(a.view, 1200, 900)
+	settled(tt)
+	if err := tt.Click("Resume"); err != nil {
+		t.Fatal(err)
+	}
+	if !a.pl.Playing() || a.pl.Current().ID != "7" {
+		t.Fatalf("playing=%v current=%+v", a.pl.Playing(), a.pl.Current())
+	}
+	tt.Frame()
+	if err := tt.Click("Pause"); err != nil {
+		t.Fatal(err)
+	}
+	if a.pl.Playing() {
+		t.Error("Home left the current track playing")
+	}
+}
+
+// A recent card likes its stable ID and opens the context actions of that same track.
+func TestHomeRecentCardActions(t *testing.T) {
+	a := newTestApp()
+	ch := posts(a)
+	without(a, "isLiked")
+	likes := make(chan bool, 2)
+	fake(a).like = func(id string, like bool) error {
+		if id != "1" {
+			t.Errorf("liked %q, want track 1", id)
+		}
+		likes <- like
+		return nil
+	}
+	a.account = &music.Account{ID: "1"}
+	a.library.recent = []music.Track{song("1", "一", "DOUDOU")}
+	var copied string
+	real := copyText
+	copyText = func(s string) error { copied = s; return nil }
+	defer func() { copyText = real }()
+	tt := ui.NewTester(a.view, 1200, 900)
+	tt.Frame()
+	r, ok := tt.Find("一")
+	if !ok {
+		t.Fatal("no recent card")
+	}
+	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.Frame()
+	if err := tt.Click("Like"); err != nil {
+		t.Fatal(err)
+	}
+	if !a.liked["1"] {
+		t.Fatal("the card did not like track 1 at once")
+	}
+	if like := wait(t, likes, "the card's like"); !like {
+		t.Error("asked the source to unlike")
+	}
+	runPost(t, ch)
+	tt.Frame()
+	if err := tt.RightClick("一"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("Copy Title"); err != nil {
+		t.Fatalf("%v; menu %q", err, tt.Menu())
+	}
+	if copied != "一" {
+		t.Errorf("copied %q, want the card's title", copied)
+	}
+}
+
+// The local strip follows the real index and opens the real local songs route.
+func TestHomeLocalLibraryUsesIndex(t *testing.T) {
+	folder := t.TempDir()
+	wav := make([]byte, 46)
+	copy(wav, "RIFF")
+	binary.LittleEndian.PutUint32(wav[4:], 38)
+	copy(wav[8:], "WAVEfmt ")
+	binary.LittleEndian.PutUint32(wav[16:], 16)
+	binary.LittleEndian.PutUint16(wav[20:], 1)
+	binary.LittleEndian.PutUint16(wav[22:], 1)
+	binary.LittleEndian.PutUint32(wav[24:], 8000)
+	binary.LittleEndian.PutUint32(wav[28:], 8000)
+	binary.LittleEndian.PutUint16(wav[32:], 1)
+	binary.LittleEndian.PutUint16(wav[34:], 8)
+	copy(wav[36:], "data")
+	binary.LittleEndian.PutUint32(wav[40:], 2)
+	wav[44], wav[45] = 128, 128
+	if err := os.WriteFile(filepath.Join(folder, "silence.wav"), wav, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	a := localApp(t)
+	tr := song("current", "Current")
+	tr.Source = local.ID
+	a.pl.Cue([]music.Track{tr})
+	real := pickFolders
+	pickFolders = func(_ *app, got func([]string)) { got([]string{folder}) }
+	defer func() { pickFolders = real }()
+	changed := make(chan struct{}, 8)
+	a.local.OnChange(func() { changed <- struct{}{} })
+	tt := ui.NewTester(a.view, 1200, 900)
+	tt.Frame()
+	if err := tt.Click("Open Local Library"); err != nil {
+		t.Fatal(err)
+	}
+	for a.local.Scanning() {
+		select {
+		case <-changed:
+		case <-time.After(2 * time.Second):
+			t.Fatal("the local scan did not finish")
+		}
+	}
+	if got := a.local.TrackCount(); got != 1 {
+		t.Fatalf("indexed %d songs, want 1", got)
+	}
+	tt.Frame()
+	if !tt.HasText(i18n.Songs(1)) {
+		t.Fatalf("the strip does not show the index count: %q", tt.Texts())
+	}
+	if err := tt.Click("Open Local Library"); err != nil {
+		t.Fatal(err)
+	}
+	if a.route != (route{page: pageBrowse, src: local.ID, id: "songs"}) {
+		t.Errorf("opened %+v", a.route)
+	}
+}
+
+// At compact width Home's real controls stay inside the window and open their surfaces.
+func TestHomeNarrowKeepsControlsReachable(t *testing.T) {
+	a := newTestApp()
+	a.local = local.New(t.TempDir())
+	a.library.recent = []music.Track{song("recent", "Recent")}
+	cur := song("current", "Current")
+	a.pl.Cue([]music.Track{cur})
+	a.pl.Seek(65 * time.Second)
+	a.pl.SetLyrics(nil)
+	tt := ui.NewTester(a.view, 900, 700)
+	settled(tt)
+	for _, label := range []string{"Resume", "Signal", "Open Local Library", "Recently Played", "Recent", "Open Signal", "Lyrics", "Queue", "Volume", "Progress"} {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Errorf("missing %q: %q", label, tt.Texts())
+			continue
+		}
+		if r.X < -0.5 || r.X+r.W > 900.5 || r.Y < -0.5 || r.Y+r.H > 700.5 {
+			t.Errorf("%s is outside the compact window: %v", label, r)
+		}
+	}
+	if err := tt.Click("Signal"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.homeSignalOpen {
+		t.Fatal("Home Signal did not open at compact width")
+	}
+	if r, ok := tt.Find("Decoded PCM"); !ok || r.H <= 0 || r.X+r.W > 900.5 || r.Y+r.H > 700.5 {
+		t.Fatalf("compact Signal fields are not visible: %v, present=%v", r, ok)
+	}
+	fields, fieldsOK := tt.Find("Signal Fields")
+	note, noteOK := tt.Find("Source quality is declared by the source. Measurements describe this playback only.")
+	output, outputOK := tt.Find("Output Settings")
+	if !fieldsOK || !noteOK || !outputOK || fields.Y+fields.H > note.Y+0.5 || note.Y+note.H > output.Y+0.5 {
+		t.Fatalf("compact Signal scroll overlaps its footer: fields=%v note=%v output=%v", fields, note, output)
+	}
+	tt.Wheel(fields.X+fields.W/2, fields.Y+fields.H/2, 0, 1000)
+	settled(tt)
+	last, lastOK := tt.Find("Output error")
+	if !lastOK || last.Y+last.H > note.Y+0.5 {
+		t.Fatalf("scrolled Signal leaves its viewport: last=%v note=%v", last, note)
+	}
+	if err := tt.Click("Close"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.homeSignalOpen {
+		t.Fatal("Home Signal did not close")
+	}
 }

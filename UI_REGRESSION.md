@@ -47,23 +47,24 @@ A 200% DPI run is required when the host can emulate it; otherwise record **NOT_
 
 | Behavior | Procedure | Required observation | Status |
 |---|---|---|---|
-| Navigate home | Click Home from another route | Home renders, player state unchanged | NOT_TESTED |
-| Empty library | Open home with no folders | One add/browse action; no invented counts | PARTIAL — baseline captured |
-| Continue listening | Play a real track, return home | Real cover/title/progress; continue uses same queue | NOT_TESTED |
-| Favorite | Click favorite on current track | Stable track ID stays liked after route change | NOT_TESTED |
+| Navigate home | Click Home from another route | Home renders, player state unchanged | AUTOMATED PASS — compact navigation changes route; native NOT_TESTED |
+| Empty library | Open home with no folders | One add/browse action; no invented counts | PARTIAL — baseline captured; D2 not-scanned/no-folder states covered |
+| Continue listening | Play a real track, return home | Real cover/title/progress; continue uses same queue | AUTOMATED PASS — real player track/position and Resume/Pause actions; audible/native NOT_TESTED |
+| Favorite | Click favorite on current track | Stable track ID stays liked after route change | AUTOMATED PASS — D2 recent card requests its stable ID; native NOT_TESTED |
 | Seek click | Click a point on player progress | Position commits near the clicked fraction | NOT_TESTED |
 | Seek drag/cancel | Drag preview, release outside/cancel | Preview may move; committed position does not | NOT_TESTED |
 | Keyboard seek | Focus progress, use arrows/Home/End | Position changes by the declared step/bounds | NOT_TESTED |
 | Queue | Open queue, choose a track | Current track and player bar update together | NOT_TESTED |
-| Volume | Change volume independently | Volume changes without opening device/quality UI | NOT_TESTED |
-| Signal truthfulness | Open quality with known and unknown fields | Known values shown; missing values read Unknown | NOT_TESTED |
+| Volume | Change volume independently | Volume changes without opening device/quality UI | AUTOMATED PASS — Signal/volume exclusivity preserves level; native gesture NOT_TESTED |
+| Signal truthfulness | Open quality with known and unknown fields | Known values shown; missing values read Unknown | AUTOMATED PASS — pre-decode, measured, remote and visible-field tests; native DPI/audio NOT_TESTED |
+| Output selection | Click Signal → Output Settings | Existing Settings → Playback endpoint selector opens | AUTOMATED PASS — real click sets playback settings route; native window NOT_TESTED |
 | Lyrics seek | Click a valid lyric timestamp | Player seeks and current line relocates immediately | NOT_TESTED |
 | Lyrics fallback | Use untimed/instrumental lyrics | No invented per-word timing; correct empty/instrumental state | NOT_TESTED |
 | Vault filter | Click an audit metric | Filtered list matches the metric definition | NOT_TESTED |
 | Command palette | Ctrl+K, type, arrows, Enter, Escape | Real local action runs; Escape restores focus | NOT_TESTED |
 | Lab persistence | Toggle, restart isolated app | Value persists and takes effect without touching audio files | NOT_TESTED |
 | Lab rollback | Restore defaults | Only documented experimental settings reset | NOT_TESTED |
-| Compact width | Resize below 960 px | No page-level horizontal overflow; required controls remain | NOT_TESTED |
+| Compact width | Resize below 960 px | No page-level horizontal overflow; required controls remain | AUTOMATED PASS — 900×700 Home/Signal geometry and actions; native resize NOT_TESTED |
 | Reduced motion | Enable OS reduce motion | Nonessential movement stops immediately | NOT_TESTED |
 
 ## 5. Layout and accessibility gates
@@ -106,6 +107,27 @@ Target: active 60 Hz work p95 ≤16.7 ms on this machine, with startup frames re
 
 D1 native capture was taken at the host's 125% display scaling (1457×965 bitmap). It is visual evidence for the shell, not a substitute for the D5 DPI matrix. The first D1 capture exposed a black Windows sidebar material; the explicit opaque sidebar fill fixed it and the fresh capture was inspected. GPU, audible playback and hot-plug behavior remain **NOT_TESTED**.
 
-## 8. Test authorship rules
+## 8. D2 Home and Signal verification
+
+| Check | Result | Evidence |
+|---|---|---|
+| Continue Listening uses current track, clamped progress and shared transport | PASS — `-count=5` | `TestContinueListeningControlsCurrentTrack` |
+| Recent card play/favorite/context actions use real track and stable ID | PASS — `-count=5` | `TestHomeRecentCardActions` |
+| Local strip reads the real index and opens the real local songs route | PASS — `-count=5` | `TestHomeLocalLibraryUsesIndex`; temporary WAV directory only |
+| Required Home/player controls remain reachable at 900×700 | PASS — `-count=5` | `TestHomeNarrowKeepsControlsReachable` |
+| Signal hides premature/local-looking measurements for remote playback | PASS — `-count=5` | `TestSignalUnknownBeforeDecoding`, `TestSignalMeasuredPlayback`, `TestSignalRemoteDoesNotClaimLocalOutput` |
+| Home Signal, player Signal and volume are mutually exclusive | PASS — `-count=5` | `TestSignalPopoversAreExclusive` |
+| Signal fields have nonzero visible geometry | PASS — light/dark/narrow frames inspected | Same UI test plus six `design-evidence/d2/*.png` frames |
+| Signal → Settings → Playback route | PASS — real Tester click | `TestSignalPopoversAreExclusive` |
+| Home scroll position survives Now Playing; edges follow long content | PASS — `-count=3` | `TestCoveredPageKeepsItsPlace`, `TestScrollEdgesFollowContent` |
+| English/Chinese catalog completeness | PASS | `go test ./internal/i18n` |
+
+The first Signal render exposed a zero-height fields scroll caused by `Grow(1).Basis(0)` inside an intrinsically sized popover. The panel now computes explicit available height from its anchor; the UI test checks actual field geometry rather than only the data formatter.
+
+The old long-Home fixtures stopped overflowing when playlists became one horizontal shelf. They now include a real recent-track shelf, preserving the original scroll-position and edge assertions without weakening them.
+
+D2 screenshots are deterministic headless MyGo Tester frames at 1440×900 and 900×700 logical px, using generated test data. They are not native Windows DPI captures and do not prove audible playback, GPU behavior, hot-plug recovery or the D5 runtime matrix.
+
+## 9. Test authorship rules
 
 Follow `AGENTS.md`: tests cover behavior that can break, not labels or static row order. UI tests use `ui.NewTester`, `newTestApp`, real model actions and accessibility labels. New UI tests run with `-count=5`; a flaky test is fixed or removed, not retried into a green result.

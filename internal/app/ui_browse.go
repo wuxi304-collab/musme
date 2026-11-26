@@ -147,8 +147,12 @@ const (
 func browseLayout(page *music.Browse, pageID string, cols int) []browseRow {
 	var rows []browseRow
 	cards := func(kind rowKind, s, n int) {
-		for from := 0; from < n; from += cols {
-			rows = append(rows, browseRow{kind, s, from, min(from+cols, n)})
+		perRow := cols
+		if pageID == "" {
+			perRow = max(cols, 6)
+		}
+		for from := 0; from < n; from += perRow {
+			rows = append(rows, browseRow{kind, s, from, min(from+perRow, n)})
 		}
 	}
 	for s := range page.Sections {
@@ -216,7 +220,7 @@ func (a *app) browseRows(c *ui.Context, page *music.Browse, pageID string, heade
 		case rowEmpty:
 			ui.Column(c).Margin(0, 12, cardRowGap, 12).Children(func() { a.empty(c, sec.Empty) })
 		default:
-			a.cardRow(c, sec, r, cols)
+			a.cardRow(c, sec, r, cols, pageID == "")
 		}
 	}).Grow(1).Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12).ScrollbarInsets(top, 0, bottom, 0)
 }
@@ -247,28 +251,40 @@ const cardRowGap = 28
 
 // cardRow is a row of a section's cards, which keep their columns whatever
 // the number in the last row.
-func (a *app) cardRow(c *ui.Context, sec *music.Section, r browseRow, cols int) {
+func (a *app) cardRow(c *ui.Context, sec *music.Section, r browseRow, cols int, shelf bool) {
+	if shelf {
+		ui.ScrollHorizontal(c.Key("shelf")).Height(236).Margin(0, 0, cardRowGap, 0).PaddingX(12).Gap(20).Children(func() {
+			for i := r.from; i < r.to; i++ {
+				ui.Box(c).Width(156).Shrink(0).Children(func() { a.browseCard(c, sec, r, i) })
+			}
+		})
+		return
+	}
 	ui.Grid(c).Columns(cols).GapX(20).Margin(0, 12, cardRowGap, 12).Children(func() {
 		for i := r.from; i < r.to; i++ {
-			switch r.kind {
-			case rowAlbums:
-				a.albumCard(c.Key(sec.Albums[i].ID), &sec.Albums[i])
-			case rowArtists:
-				a.artistCard(c.Key(sec.Artists[i].ID), &sec.Artists[i])
-			case rowPlaylists:
-				a.playlistCard(c.Key(sec.Playlists[i].ID), &sec.Playlists[i])
-			case rowShows:
-				a.showCard(c.Key(sec.Shows[i].ID), &sec.Shows[i])
-			case rowStations:
-				a.stationCard(c.Key(sec.Stations[i].ID), &sec.Stations[i])
-			case rowLinks:
-				l := &sec.Links[i]
-				if a.coverCard(c.Key(l.Page), l.Title, l.ImageURL, l.Subtitle, nil) {
-					a.open(route{page: pageBrowse, id: l.Page})
-				}
-			}
+			a.browseCard(c, sec, r, i)
 		}
 	})
+}
+
+func (a *app) browseCard(c *ui.Context, sec *music.Section, r browseRow, i int) {
+	switch r.kind {
+	case rowAlbums:
+		a.albumCard(c.Key(sec.Albums[i].ID), &sec.Albums[i])
+	case rowArtists:
+		a.artistCard(c.Key(sec.Artists[i].ID), &sec.Artists[i])
+	case rowPlaylists:
+		a.playlistCard(c.Key(sec.Playlists[i].ID), &sec.Playlists[i])
+	case rowShows:
+		a.showCard(c.Key(sec.Shows[i].ID), &sec.Shows[i])
+	case rowStations:
+		a.stationCard(c.Key(sec.Stations[i].ID), &sec.Stations[i])
+	case rowLinks:
+		l := &sec.Links[i]
+		if a.coverCard(c.Key(l.Page), l.Title, l.ImageURL, l.Subtitle, nil) {
+			a.open(route{page: pageBrowse, id: l.Page})
+		}
+	}
 }
 
 // sectionOf finds the section a section's page shows.

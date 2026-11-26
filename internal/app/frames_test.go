@@ -258,3 +258,42 @@ func TestRetroPlayerFrames(t *testing.T) {
 		}
 	}
 }
+
+// With MM_FRAMES set, saves Listening Home and Signal in light, dark and compact layouts.
+func TestD2HomeFrames(t *testing.T) {
+	dir := framesDir(t)
+	for _, spec := range []struct {
+		name          string
+		width, height int
+		dark, signal  bool
+	}{
+		{"d2-home-light.png", 1440, 900, false, false},
+		{"d2-home-dark.png", 1440, 900, true, false},
+		{"d2-home-narrow.png", 900, 700, false, false},
+		{"d2-signal-light.png", 1440, 900, false, true},
+		{"d2-signal-dark.png", 1440, 900, true, true},
+		{"d2-signal-narrow.png", 900, 700, false, true},
+	} {
+		a := newTestApp()
+		without(a, "isLiked")
+		a.account = &music.Account{ID: "1", Name: "Alex"}
+		a.liked = map[string]bool{"1": true}
+		a.local = local.New(t.TempDir())
+		tracks := framesTracks(a)
+		a.library.recent = tracks
+		a.library.mine = []music.Playlist{{ID: "10", Name: "Evening Walks", ImageURL: "cover:0", Mine: true}}
+		a.pl.Cue(tracks)
+		a.pl.SetLyrics(nil)
+		a.pl.Seek(75 * time.Second)
+		tt := ui.NewTester(a.view, spec.width, spec.height)
+		tt.SetDark(spec.dark)
+		settled(tt)
+		if spec.signal {
+			if err := tt.Click("Signal"); err != nil {
+				t.Fatal(err)
+			}
+			settled(tt)
+		}
+		saveFrame(t, dir, spec.name, tt.Image())
+	}
+}

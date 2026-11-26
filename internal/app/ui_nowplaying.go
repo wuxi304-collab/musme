@@ -377,7 +377,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *music.Track, art *artwork, accen
 				a.npRise(ui.Row(c).Height(16).AlignItems(ui.Center), 2).Children(func() {
 					ui.Text(c, clock(pl.Position())).FontSize(11).FontFeatures("tnum").TextColor(white.Alpha(0.5))
 					ui.Spacer(c)
-					qualityBadge(c, pl.Stream())
+					a.qualityBadge(c, pl.Stream())
 					ui.Spacer(c)
 					status := "-" + clock(pl.Duration()-pl.Position())
 					if pl.Loading() {
@@ -543,13 +543,19 @@ func (a *app) radioChip(c *ui.Context, name string) {
 	}
 }
 
-// qualityBadge marks a lossless stream, as it plays.
-func qualityBadge(c *ui.Context, st *music.Stream) {
-	if st == nil || st.Quality != "lossless" && st.Type != "flac" && st.Type != "wav" {
-		return
+// qualityBadge opens the measured playback details without inferring quality from a container.
+func (a *app) qualityBadge(c *ui.Context, st *music.Stream) {
+	label := qualityLabel(st)
+	b := ui.ButtonBase(c.Key("quality")).Padding(1, 6).Radius(4).Border(1, ui.Hex("#f5d58a").Alpha(0.55)).
+		Label(T("Open Signal")).Tooltip(T("Open Signal"))
+	b.Children(func() {
+		ui.Text(c, label).FontSize(9.5).FontWeight(800).LetterSpacing(0.6).TextColor(ui.Hex("#f5d58a"))
+	})
+	if b.Clicked() {
+		a.homeSignalOpen, a.volumeOpen = false, false
+		a.signalOpen = !a.signalOpen
 	}
-	ui.Text(c, T("Lossless")).FontSize(9.5).FontWeight(800).LetterSpacing(0.6).TextColor(ui.Hex("#f5d58a")).
-		Padding(1, 6).Radius(4).Border(1, ui.Hex("#f5d58a").Alpha(0.55))
+	a.signalPopover(c, b, &a.signalOpen)
 }
 
 // stageBar is the slim bar along the foot of the stage: what plays, where
