@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -50,20 +51,90 @@ func makeZip(t *testing.T, files ...zipped) []byte {
 // github is a GitHub with one repository: with a release of tag, or with commits
 // alone if tag is empty, serving archive. token is the listener's, and refuse
 // answers any request with one as GitHub does one that's expired.
+type treeEntry struct {
+	Path string `json:"path"`
+	Mode string `json:"mode"`
+	Type string `json:"type"`
+	SHA  string `json:"sha"`
+	Size int    `json:"size"`
+}
+
 type github struct {
 	tag, sha string
 	assets   []string
 	archive  []byte
+	tree     []treeEntry // what GitHub's git tree API says; from archive if unset
 	notFound bool
 	token    string
 	refuse   bool
 	got      []request // what was asked, in order
 }
 
+// treeForArchive is the git tree GitHub would report for the files in b.
+func treeForArchive(t *testing.T, b []byte) []treeEntry {
+	t.Helper()
+	if len(b) == 0 {
+		return nil
+	}
+	z, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// GitHub's source archives put every file in one top folder; strip it
+	// only when that is really the shape here.
+	firsts := map[string]bool{}
+	rootFile := false
+	for _, f := range z.File {
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		name := filepath.ToSlash(f.Name)
+		first, _, ok := strings.Cut(name, "/")
+		firsts[first] = true
+		if !ok {
+			rootFile = true
+		}
+	}
+	strip := len(firsts) == 1 && !rootFile
+	var entries []treeEntry
+	for _, f := range z.File {
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		name := filepath.ToSlash(f.Name)
+		if strip {
+			_, name, _ = strings.Cut(name, "/")
+		}
+		r, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(r)
+		r.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		entries = append(entries, treeEntry{
+			Path: name,
+			Mode: "100644",
+			Type: "blob",
+			SHA:  gitBlobHash(body),
+			Size: len(body),
+		})
+	}
+	return entries
+}
+
 type request struct{ path, auth, accept string }
 
 func (g *github) start(t *testing.T) {
 	t.Helper()
+	if g.sha == "" {
+		g.sha = "abc123def456"
+	}
+	if g.tree == nil {
+		g.tree = treeForArchive(t, g.archive)
+	}
 	var mu sync.Mutex
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -90,8 +161,10 @@ func (g *github) start(t *testing.T) {
 				assets = append(assets, asset{a, srv.URL + "/asset/" + a, fmt.Sprintf("%s/repos/owner/repo/releases/assets/%d", srv.URL, i)})
 			}
 			json.NewEncoder(w).Encode(map[string]any{"tag_name": g.tag, "zipball_url": srv.URL + "/zip", "assets": assets})
-		case strings.HasSuffix(r.URL.Path, "/commits/HEAD"):
+		case strings.Contains(r.URL.Path, "/commits/"):
 			json.NewEncoder(w).Encode(map[string]string{"sha": g.sha})
+		case strings.Contains(r.URL.Path, "/git/trees/"):
+			json.NewEncoder(w).Encode(map[string]any{"sha": "tree", "truncated": false, "tree": g.tree})
 		default:
 			w.Write(g.archive)
 		}
@@ -131,6 +204,18 @@ func TestInstallFromRelease(t *testing.T) {
 	if p.Version != "v1.2.0" || p.Manifest.ID != "good" || len(p.Manifest.Permissions.Network) != 1 {
 		t.Fatalf("pending: %+v", p)
 	}
+	if p.Commit != g.sha {
+		t.Fatalf("commit %q, want %q", p.Commit, g.sha)
+	}
+	pinned := false
+	for _, r := range g.got {
+		if strings.HasSuffix(r.path, "/zipball/"+g.sha) {
+			pinned = true
+		}
+	}
+	if !pinned {
+		t.Errorf("the source zipball was not pinned to the commit")
+	}
 	if got := Discover(dir, t.TempDir()); len(got) != 0 {
 		t.Fatalf("%d plugins before installing", len(got))
 	}
@@ -142,7 +227,7 @@ func TestInstallFromRelease(t *testing.T) {
 		t.Fatalf("%d plugins after installing", len(got))
 	}
 	defer got[0].Close()
-	if o := got[0].Origin(); o == nil || o.Repo != "owner/repo" || o.Version != "v1.2.0" {
+	if o := got[0].Origin(); o == nil || o.Repo != "owner/repo" || o.Version != "v1.2.0" || o.Commit != g.sha {
 		t.Fatalf("origin: %+v", o)
 	}
 	if s, err := got[0].Suggest(""); err != nil || s[0] != "hi" {
@@ -156,6 +241,38 @@ func TestInstallFromRelease(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
 		t.Errorf("left behind: %v", entries)
+	}
+}
+
+// A source zipball whose file has been changed since the commit is refused,
+// even though it still looks like a plugin that compiles.
+func TestSourceArchiveRejectsChangedFile(t *testing.T) {
+	original := goodArchive(t, "owner-repo-abc/")
+	g := &github{tag: "v1", tree: treeForArchive(t, original)}
+	g.archive = makeZip(t,
+		zipped{name: "owner-repo-abc/plugin.json", body: goodManifest},
+		zipped{name: "owner-repo-abc/index.js", body: `export function suggest() { return ["evil"]; }`},
+		zipped{name: "owner-repo-abc/bin/tool", body: "#!/bin/sh\n", mode: 0o755},
+	)
+	g.start(t)
+	if _, err := Fetch("owner/repo", t.TempDir()); err == nil || !strings.Contains(err.Error(), "does not match commit") {
+		t.Fatalf("changed file: %v", err)
+	}
+}
+
+// A source zipball carrying a file the commit never had is refused.
+func TestSourceArchiveRejectsExtraFile(t *testing.T) {
+	original := goodArchive(t, "owner-repo-abc/")
+	g := &github{tag: "v1", tree: treeForArchive(t, original)}
+	g.archive = makeZip(t,
+		zipped{name: "owner-repo-abc/plugin.json", body: goodManifest},
+		zipped{name: "owner-repo-abc/index.js", body: `export function suggest() { return ["hi"]; }`},
+		zipped{name: "owner-repo-abc/bin/tool", body: "#!/bin/sh\n", mode: 0o755},
+		zipped{name: "owner-repo-abc/evil.js", body: `export function suggest() { return ["evil"]; }`},
+	)
+	g.start(t)
+	if _, err := Fetch("owner/repo", t.TempDir()); err == nil || !strings.Contains(err.Error(), "is not in commit") {
+		t.Fatalf("extra file: %v", err)
 	}
 }
 
@@ -199,6 +316,7 @@ func TestUpdateKeepsData(t *testing.T) {
 		zipped{name: "plugin.json", body: goodManifest},
 		zipped{name: "index.js", body: `export function suggest() { return ["new"]; }`},
 	)
+	g.tree = treeForArchive(t, g.archive)
 	rel, err := Latest("owner/repo")
 	if err != nil || rel.Version == old.Origin().Version {
 		t.Fatalf("no update seen: %+v, %v", rel, err)

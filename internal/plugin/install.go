@@ -3,6 +3,7 @@ package plugin
 import (
 	"archive/zip"
 	"context"
+	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -15,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -49,6 +51,7 @@ const (
 type Origin struct {
 	Repo    string `json:"repo"` // owner/repo
 	Version string `json:"version"`
+	Commit  string `json:"commit,omitempty"` // immutable source commit, when installed from source
 }
 
 // Release is what a repository offers to install.
@@ -59,6 +62,9 @@ type Release struct {
 	// Digest is GitHub's own sha256 of the asset, when it published one, as
 	// "sha256:<hex>". Source zipballs have none, so it is empty for those.
 	Digest string
+	// Commit is the immutable commit a source zipball was taken from. Empty
+	// for a release asset, whose bytes are checked by Digest instead.
+	Commit string
 }
 
 // Pending is a plugin downloaded and checked, waiting for the listener to say
@@ -282,16 +288,34 @@ func Latest(repo string) (*Release, error) {
 		for i, a := range rel.Assets {
 			names[i] = a.Name
 		}
-		url, digest := rel.Zip, ""
+		address, digest, commit := "", "", ""
 		if at := pickAsset(names, runtime.GOOS, runtime.GOARCH); at >= 0 {
-			url = rel.Assets[at].URL
+			address = rel.Assets[at].URL
 			digest = rel.Assets[at].Digest
 			// A private repository's assets download from the API alone.
 			if withToken() && rel.Assets[at].API != "" {
-				url = rel.Assets[at].API
+				address = rel.Assets[at].API
 			}
+		} else {
+			// A tag can be moved. Resolve it to the commit it names now,
+			// and download by that immutable SHA instead of by tag.
+			if rel.Tag == "" {
+				return nil, errors.New("the release has no tag")
+			}
+			var tagged struct {
+				SHA string `json:"sha"`
+			}
+			status, err = githubGet("/repos/"+repo+"/commits/"+url.PathEscape(rel.Tag), &tagged)
+			if err != nil {
+				return nil, err
+			}
+			if status != http.StatusOK || tagged.SHA == "" {
+				return nil, fmt.Errorf("release %s has no commit", rel.Tag)
+			}
+			commit = tagged.SHA
+			address = githubAPI + "/repos/" + repo + "/zipball/" + commit
 		}
-		return &Release{Repo: repo, Version: rel.Tag, url: url, Digest: digest}, nil
+		return &Release{Repo: repo, Version: rel.Tag, url: address, Digest: digest, Commit: commit}, nil
 	}
 	// No release: the latest commit of its default branch.
 	var commit struct {
@@ -304,7 +328,11 @@ func Latest(repo string) (*Release, error) {
 	if status != http.StatusOK || commit.SHA == "" {
 		return nil, ErrNoRepo
 	}
-	return &Release{Repo: repo, Version: commit.SHA[:min(len(commit.SHA), 12)], url: githubAPI + "/repos/" + repo + "/zipball/" + commit.SHA}, nil
+	return &Release{
+		Repo: repo, Version: commit.SHA[:min(len(commit.SHA), 12)],
+		url:    githubAPI + "/repos/" + repo + "/zipball/" + commit.SHA,
+		Commit: commit.SHA,
+	}, nil
 }
 
 // pickAsset chooses the zip for a platform: the one named for it, or else one
@@ -377,6 +405,11 @@ func fetchInto(rel *Release, tmp string) (*Pending, error) {
 	unpacked := filepath.Join(tmp, "unpacked")
 	if err := unzip(archive, unpacked); err != nil {
 		return nil, fmt.Errorf("unpacking %s: %w", rel.Repo, err)
+	}
+	if rel.Commit != "" {
+		if err := verifySource(rel, unpacked); err != nil {
+			return nil, fmt.Errorf("%s: %w", rel.Repo, err)
+		}
 	}
 	return checked(unpacked, tmp, rel.Repo, &Pending{Release: *rel})
 }
@@ -501,8 +534,8 @@ func copyFile(from, to string, perm os.FileMode, limit int64) (int64, error) {
 }
 
 // download gets an archive, and checks it against the digest GitHub published
-// when it gave one. A source zipball has no digest of its own; for that, what
-// is checked is the address, and that what came back is a plugin that compiles.
+// when it gave one. A source zipball has no digest of its own; its files are
+// checked against the commit's git tree after unpacking instead.
 func download(address, path, digest string) error {
 	// An asset from the API comes as itself with this, and as its description
 	// without; a zipball refuses it.
@@ -538,6 +571,106 @@ func download(address, path, digest string) error {
 		return errors.New("the plugin's archive is not the one GitHub published")
 	}
 	return nil
+}
+
+// verifySource checks every file a source zipball delivered against the git
+// tree of the immutable commit it came from. GitHub creates source archives
+// on the fly and publishes no digest for them; the tree's blob SHAs are
+// content-addressed by GitHub itself and are the trusted list here. Files
+// the archive omitted (for example through .gitattributes export-ignore)
+// are allowed, but no file may be added or changed.
+func verifySource(rel *Release, dir string) error {
+	var tree struct {
+		Truncated bool `json:"truncated"`
+		Tree      []struct {
+			Path string `json:"path"`
+			Mode string `json:"mode"`
+			Type string `json:"type"`
+			SHA  string `json:"sha"`
+			Size int64  `json:"size"`
+		} `json:"tree"`
+	}
+	status, err := githubGet("/repos/"+rel.Repo+"/git/trees/"+url.PathEscape(rel.Commit)+"?recursive=1", &tree)
+	if err != nil {
+		return fmt.Errorf("checking source commit: %w", err)
+	}
+	if status != http.StatusOK {
+		return fmt.Errorf("checking source commit: GitHub answered %d", status)
+	}
+	if tree.Truncated {
+		return errors.New("checking source commit: GitHub sent a truncated tree")
+	}
+	want := map[string]string{}
+	for _, e := range tree.Tree {
+		if e.Type != "blob" || e.Mode == "120000" || e.SHA == "" {
+			continue // links are refused by unzip; submodules are not files
+		}
+		p := path.Clean(e.Path)
+		if p == "." || p == ".." || strings.HasPrefix(p, "../") || strings.HasPrefix(p, "/") {
+			continue
+		}
+		want[p] = e.SHA
+	}
+	root, err := pluginRoot(dir)
+	if err != nil {
+		return err
+	}
+	if root != dir {
+		// A source archive has one top folder. Anything beside it was not
+		// in the commit's tree and must not reach the plugin.
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			if !strings.HasPrefix(e.Name(), ".") && !e.IsDir() {
+				return fmt.Errorf("a file outside the plugin folder: %s", e.Name())
+			}
+		}
+	}
+	var checked int
+	err = filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if e.IsDir() {
+			return nil
+		}
+		name, err := filepath.Rel(root, p)
+		if err != nil {
+			return err
+		}
+		name = filepath.ToSlash(name)
+		sha, ok := want[name]
+		if !ok {
+			return fmt.Errorf("%s is not in commit %s", name, rel.Commit[:min(len(rel.Commit), 12)])
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		if got := gitBlobHash(b); got != sha {
+			return fmt.Errorf("%s does not match commit %s", name, rel.Commit[:min(len(rel.Commit), 12)])
+		}
+		checked++
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if checked == 0 {
+		return errors.New("checking source commit: no files were delivered")
+	}
+	return nil
+}
+
+// gitBlobHash is the object name git gives a file's bytes. It is content
+// addressing, not a signature; the tree carrying it came from GitHub's API.
+func gitBlobHash(b []byte) string {
+	h := sha1.New()
+	fmt.Fprintf(h, "blob %d\x00", len(b))
+	h.Write(b)
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // unzip unpacks an archive into dir, refusing anything that would land outside
@@ -692,7 +825,7 @@ func (p *Pending) Install(dir string) error {
 		}
 	}
 	if p.Repo != "" {
-		b, err := json.Marshal(Origin{Repo: p.Repo, Version: p.Version})
+		b, err := json.Marshal(Origin{Repo: p.Repo, Version: p.Version, Commit: p.Commit})
 		if err != nil {
 			return err
 		}
