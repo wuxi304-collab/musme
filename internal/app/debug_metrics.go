@@ -5,7 +5,6 @@ import (
 	"os"
 	"runtime"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -85,23 +84,26 @@ func start(a *app, count int) {
 	}
 	needle := os.Getenv("MM_TRACK_CONTAINS")
 	var tracks []music.Track
-	for offset := 0; len(tracks) < count; {
-		res, err := a.local.Search("", music.SearchTracks, offset)
-		if err != nil || res == nil || len(res.Tracks) == 0 {
-			break
+	if needle != "" {
+		res, err := a.local.Search(needle, music.SearchTracks, 0)
+		if err == nil && res != nil {
+			tracks = append(tracks, res.Tracks...)
 		}
-		for _, tr := range res.Tracks {
-			if needle == "" || strings.Contains(tr.Name, needle) {
-				tracks = append(tracks, tr)
-				if len(tracks) == count {
-					break
-				}
+	} else {
+		for offset := 0; len(tracks) < count; {
+			res, err := a.local.Search("", music.SearchTracks, offset)
+			if err != nil || res == nil || len(res.Tracks) == 0 {
+				break
 			}
+			tracks = append(tracks, res.Tracks...)
+			if !res.More {
+				break
+			}
+			offset += len(res.Tracks)
 		}
-		if !res.More {
-			break
-		}
-		offset += len(res.Tracks)
+	}
+	if len(tracks) > count {
+		tracks = tracks[:count]
 	}
 	if len(tracks) == 0 {
 		return
