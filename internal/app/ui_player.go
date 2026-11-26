@@ -212,9 +212,9 @@ type popover struct {
 
 func popoverColors(dark bool) popover {
 	if dark {
-		return popover{fill: ui.Hex("#2b2b2e"), edge: ui.RGBA(255, 255, 255, 0.14), track: ui.RGBA(255, 255, 255, 0.16), knob: ui.Hex("#ececec")}
+		return popover{fill: ui.Hex("#232426"), edge: ui.Hex("#505153"), track: ui.Hex("#505153"), knob: ui.Hex("#F1EFEB")}
 	}
-	return popover{fill: ui.Hex("#f6f6f6"), edge: ui.RGBA(0, 0, 0, 0.12), track: ui.RGBA(0, 0, 0, 0.12), knob: ui.Hex("#ffffff")}
+	return popover{fill: ui.Hex("#FCFBF9"), edge: ui.Hex("#CFC9C2"), track: ui.Hex("#CFC9C2"), knob: ui.Hex("#FCFBF9")}
 }
 
 // nativeVolumeSlider is a vertical slider as AppKit draws one: a thin
@@ -385,7 +385,7 @@ func (a *app) playerBar(c *ui.Context) {
 			if tr == nil {
 				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 					ui.Box(c).Size(48, 48).Radius(8).Background(p.hover).Center().Children(func() {
-						ui.Icon(c, iconNote).Size(18, 18).TextColor(p.faint)
+						ui.Icon(c, iconWave).Size(18, 18).TextColor(p.muted)
 					})
 					ui.Text(c, T("Not Playing")).FontSize(13).TextColor(p.muted)
 				})
@@ -446,7 +446,7 @@ func (a *app) playerBar(c *ui.Context) {
 			a.transport(c, p.text, p.muted, p.accent, 18)
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(-4, 0, 0, 0).Children(func() {
 				ui.Text(c, clock(pl.Position())).FontSize(10.5).FontFeatures("tnum").TextColor(p.faint).Width(34).TextAlign(ui.End)
-				a.scrubber(c.Key("bar-scrub"), &a.barScrub, p.press, p.text.Alpha(0.75), 14, p.accent).Grow(1)
+				a.scrubber(c.Key("bar-scrub"), &a.barScrub, p.press, p.text.Alpha(0.75), 40, p.accent).Grow(1)
 				ui.Text(c, clock(pl.Duration())).FontSize(10.5).FontFeatures("tnum").TextColor(p.faint).Width(34)
 			})
 		})

@@ -10,15 +10,25 @@ import (
 	"musme/internal/music"
 )
 
-const sidebarWidth = 232
+const (
+	sidebarWidth        = 224
+	compactSidebarWidth = 64
+	narrowWidth         = 960
+)
+
+func navWidth(c *ui.Context) float32 {
+	w, _ := c.Size()
+	if w < narrowWidth {
+		return compactSidebarWidth
+	}
+	return sidebarWidth
+}
 
 func (a *app) view(c *ui.Context) {
 	t := *c.Theme()
 	a.pal = paletteFor(&t)
 	p := a.pal
-	useAccent(&t, p)
-	t.Selection = p.accent.Alpha(0.3)
-	c.SetTheme(&t)
+	applyDesignTheme(c, &t, p)
 
 	a.shortcuts(c)
 
@@ -55,10 +65,7 @@ func (a *app) view(c *ui.Context) {
 				// trackList), so it shows again as it was.
 				return
 			}
-			side := ui.Column(c).Width(sidebarWidth)
-			if !c.Vibrancy() {
-				side.Background(p.sidebar)
-			}
+			side := ui.Column(c).Width(navWidth(c)).Background(p.sidebar)
 			side.Children(func() { a.sidebar(c) })
 			// Keyed, so that a popover of the sidebar opening or closing
 			// keeps what the page and its bars hold, their edges' fades.
@@ -217,15 +224,20 @@ func (a *app) goForward() {
 }
 
 func (a *app) sidebar(c *ui.Context) {
-	// Under the window buttons where they sit over the sidebar, as the
-	// traffic lights do; elsewhere, as close to the top as to the sides.
+	compact := navWidth(c) == compactSidebarWidth
 	top := float32(14)
 	if c.TitleBar().Left > 0 {
 		top = topBar(c) + 4
 	}
-	// Where nothing in it takes the press, the sidebar moves the window, as
-	// the title bar it reaches up into would.
-	ui.Column(c).Fill().Padding(top, 14, 14, 14).Gap(4).DragWindow().Children(func() {
+	padding := float32(14)
+	if compact {
+		padding = 8
+	}
+	ui.Column(c).Fill().Padding(top, padding, padding, padding).Gap(4).DragWindow().Children(func() {
+		if compact {
+			a.compactSidebar(c)
+			return
+		}
 		a.sourceSwitcher(c)
 		if a.can("search") {
 			a.searchField(c)
@@ -250,25 +262,44 @@ func (a *app) sidebar(c *ui.Context) {
 	})
 }
 
+func (a *app) compactSidebar(c *ui.Context) {
+	ui.Scroll(c.Key("nav")).TrackScroll(&a.navScroll).Grow(1).Children(func() {
+		for _, n := range a.sidebarItems() {
+			a.navItem(c, n.icon, n.label, n.route)
+		}
+		if a.can("search") {
+			a.navItem(c, iconSearch, T("Search"), route{page: pageSearch, query: a.query})
+		}
+	})
+	a.navItem(c, iconPlug, T("Plugins"), route{page: pagePlugins})
+	a.compactAccount(c)
+}
+
 func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	p := a.pal
+	compact := navWidth(c) == compactSidebarWidth
 	selected := a.route.page == r.page && !a.nowPlaying && (r.page != pageBrowse || a.route.id == r.id)
-	b := ui.ButtonBase(c.Key(label)).Height(34).PaddingX(10).Gap(10).Radius(8).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false)
+	b := ui.ButtonBase(c.Key(label)).Height(40).PaddingX(10).Gap(10).Radius(8).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(label)
+	if compact {
+		b.Width(40).AlignSelf(ui.Center).Justify(ui.Center).Padding(0).Tooltip(label)
+	}
 	bg := ui.Transparent
 	switch {
 	case selected:
 		bg = p.press
-	case b.Hovered():
+	case b.Hovered() || b.FocusVisible():
 		bg = p.hover
 	}
-	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
+	b.Background(b.AnimateColor("bg", bg, motionHover))
 	color := p.text
 	if selected {
 		color = p.accent
 	}
 	b.Children(func() {
-		ui.Icon(c, icon).Size(17, 17).TextColor(color)
-		ui.Text(c, label).FontSize(13.5).FontWeight(500).TextColor(p.text)
+		ui.Icon(c, icon).Size(20, 20).TextColor(color)
+		if !compact {
+			ui.Text(c, label).FontSize(13.5).FontWeight(500).TextColor(p.text)
+		}
 	})
 	if b.Clicked() {
 		a.open(r)
@@ -285,8 +316,40 @@ func (a *app) clearSearch() {
 	}
 }
 
+// compactAccount keeps the real account and settings actions reachable without text labels.
+func (a *app) compactAccount(c *ui.Context) {
+	lib := a.library
+	label, icon := T("Settings"), iconSettings
+	if lib.account != nil {
+		label = lib.account.Name
+	} else if lib.can("signIn") && !lib.accountUnknown() {
+		label, icon = Tf("Sign in to %s", lib.name()), iconUser
+	}
+	b := ui.ButtonBase(c.Key("account")).Size(40, 40).Center().Radius(10).Label(label).Tooltip(label).FocusRing(false)
+	if b.Hovered() || a.accountOpen {
+		b.Background(a.pal.hover)
+	}
+	if lib.account != nil {
+		a.avatar(c, lib.account.ImageURL, 26, a.pal.press)
+	} else {
+		ui.Icon(c, icon).Size(20, 20).TextColor(a.pal.muted)
+	}
+	if b.Clicked() {
+		if lib.account != nil {
+			a.accountOpen = !a.accountOpen
+		} else if lib.can("signIn") && !lib.accountUnknown() {
+			a.promptSignIn(lib)
+		} else {
+			a.openSettings()
+		}
+	}
+	if lib.account != nil {
+		a.accountMenu(c, b)
+	}
+}
+
 // playerBarHeight is the height of the player along the foot of the pages.
-const playerBarHeight = 84
+const playerBarHeight = 92
 
 // pageGap is the room between the bar over a page and its content.
 const pageGap = 12
@@ -673,9 +736,9 @@ func (a *app) sourceSwitcher(c *ui.Context) {
 	b := sel.Trigger.Height(height).PaddingX(7).Gap(4).Radius(7).AlignItems(ui.Center).
 		FocusRing(false).Label(T("Plugin"))
 	if left := c.TitleBar().Left; left > 0 {
-		b.Absolute().Top((topBar(c) - height) / 2).Left(left + 12).MaxWidth(sidebarWidth - left - 22)
+		b.Absolute().Top((topBar(c) - height) / 2).Left(left + 12).MaxWidth(navWidth(c) - left - 22)
 	} else {
-		b.AlignSelf(ui.Start).Margin(0, 0, 4, -7).MaxWidth(sidebarWidth - 28)
+		b.AlignSelf(ui.Start).Margin(0, 0, 4, -7).MaxWidth(navWidth(c) - 28)
 	}
 	color := p.muted
 	if b.Hovered() || sel.Open() {
@@ -688,7 +751,7 @@ func (a *app) sourceSwitcher(c *ui.Context) {
 	})
 	pop := popoverColors(p.dark)
 	sel.Popup(func(panel ui.Element) {
-		panel.Margin(6, 0, 0, 0).Padding(5).Gap(1).MinWidth(180).MaxWidth(sidebarWidth+60).
+		panel.Margin(6, 0, 0, 0).Padding(5).Gap(1).MinWidth(180).MaxWidth(navWidth(c)+60).
 			Radius(12).Background(pop.fill).Border(0.5, pop.edge).Shadow(0, 8, 24, -4, ui.RGBA(0, 0, 0, 0.2))
 		for _, lib := range a.libs {
 			name := lib.name()

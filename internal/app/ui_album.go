@@ -207,7 +207,7 @@ func (a *app) albumCard(c *ui.Context, al *music.Album) {
 		} else {
 			art.Shadow(0, 2, 8, -2, p.cardShade)
 		}
-		art.AnimatePose(lift, ui.Snappy)
+		art.AnimatePose(lift, motionSelect)
 		art.Children(func() { a.coverFill(c, al.ImageURL, 400, 10) })
 		ui.Text(c, al.Name).FontSize(13).FontWeight(500).MaxLines(2).LineHeight(1.35)
 		var meta []string

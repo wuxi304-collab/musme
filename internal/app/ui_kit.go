@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"runtime"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -22,12 +23,15 @@ type palette struct {
 	press     ui.Color
 	accent    ui.Color
 	onAccent  ui.Color
+	selection ui.Color
+	focus     ui.Color
+	success   ui.Color
+	warning   ui.Color
+	danger    ui.Color
 	cardShade ui.Color
 }
 
-// useAccent makes the app's accent the theme's, with its hover and press: left
-// alone, those stay MyGo's blue, which primary buttons turned under the pointer.
-// They go darker in light mode; in dark mode hover goes lighter, as MyGo's do.
+// useAccent binds the native widgets to the product's Copper identity.
 func useAccent(t *ui.Theme, p palette) {
 	black, white := ui.Hex("#000000"), ui.Hex("#ffffff")
 	t.Accent, t.AccentText = p.accent, p.onAccent
@@ -35,44 +39,85 @@ func useAccent(t *ui.Theme, p palette) {
 	if p.dark {
 		t.AccentHover, t.AccentPressed = p.accent.MixOklab(white, 0.15), p.accent.MixOklab(black, 0.15)
 	}
+	t.Background, t.Surface = p.bg, ui.Hex("#FCFBF9")
+	t.SurfaceHover, t.SurfacePressed = p.hover, p.press
+	if p.dark {
+		t.Surface = ui.Hex("#232426")
+	}
+	t.Border, t.Text, t.TextMuted = p.hairline, p.text, p.muted
+	t.InactiveAccent, t.Selection, t.Focus = p.accent, p.selection, p.focus
+	t.Danger, t.Warning, t.Success = p.danger, p.warning, p.success
+	t.Scrollbar, t.ScrollbarWidth = p.faint, 8
+	t.Radius, t.Spacing = 8, 4
+	t.FocusRingWidth, t.FocusRingOffset = 2, 2
 }
 
 func paletteFor(t *ui.Theme) palette {
 	if t.Dark {
 		return palette{
 			dark:      true,
-			bg:        ui.Hex("#141416"),
-			sidebar:   ui.Hex("#1c1c1f"),
-			text:      ui.Hex("#f5f5f7"),
-			muted:     ui.RGBA(235, 235, 245, 0.56),
-			faint:     ui.RGBA(235, 235, 245, 0.3),
-			hairline:  ui.RGBA(255, 255, 255, 0.07),
-			hover:     ui.RGBA(255, 255, 255, 0.06),
-			press:     ui.RGBA(255, 255, 255, 0.1),
-			accent:    ui.Oklch(0.7, 0.17, 302),
-			onAccent:  ui.Hex("#ffffff"),
-			cardShade: ui.RGBA(0, 0, 0, 0.45),
+			bg:        ui.Hex("#171819"),
+			sidebar:   ui.Hex("#1D1E20"),
+			text:      ui.Hex("#F1EFEB"),
+			muted:     ui.Hex("#A09D96"),
+			faint:     ui.Hex("#7F7D78"),
+			hairline:  ui.Hex("#3B3C3E"),
+			hover:     ui.Hex("#2E3032"),
+			press:     ui.Hex("#393027"),
+			accent:    ui.Hex("#D5A072"),
+			onAccent:  ui.Hex("#211A15"),
+			selection: ui.Hex("#393027"),
+			focus:     ui.Hex("#E2AD80"),
+			success:   ui.Hex("#70C6A3"),
+			warning:   ui.Hex("#E8B56A"),
+			danger:    ui.Hex("#F18D89"),
+			cardShade: ui.RGBA(0, 0, 0, 0.28),
 		}
 	}
 	return palette{
-		bg:        ui.Hex("#ffffff"),
-		sidebar:   ui.Hex("#f4f4f6"),
-		text:      ui.Hex("#1d1d1f"),
-		muted:     ui.RGBA(60, 60, 67, 0.62),
-		faint:     ui.RGBA(60, 60, 67, 0.32),
-		hairline:  ui.RGBA(0, 0, 0, 0.07),
-		hover:     ui.RGBA(0, 0, 0, 0.04),
-		press:     ui.RGBA(0, 0, 0, 0.08),
-		accent:    ui.Oklch(0.56, 0.22, 302),
-		onAccent:  ui.Hex("#ffffff"),
-		cardShade: ui.RGBA(0, 0, 0, 0.16),
+		bg:        ui.Hex("#F7F5F2"),
+		sidebar:   ui.Hex("#F0EDE9"),
+		text:      ui.Hex("#242321"),
+		muted:     ui.Hex("#746F69"),
+		faint:     ui.Hex("#8A857E"),
+		hairline:  ui.Hex("#DEDAD4"),
+		hover:     ui.Hex("#EEEAE5"),
+		press:     ui.Hex("#EDE0D4"),
+		accent:    ui.Hex("#A05C32"),
+		onAccent:  ui.Hex("#FFFFFF"),
+		selection: ui.Hex("#EDE0D4"),
+		focus:     ui.Hex("#9A522D"),
+		success:   ui.Hex("#29735C"),
+		warning:   ui.Hex("#956012"),
+		danger:    ui.Hex("#B63D3D"),
+		cardShade: ui.RGBA(0, 0, 0, 0.1),
 	}
 }
+
+// applyDesignTheme follows accessibility preferences without adopting the desktop accent.
+func applyDesignTheme(c *ui.Context, t *ui.Theme, p palette) {
+	prefs := c.Preferences()
+	useAccent(t, p)
+	if prefs.HighContrast {
+		t.Border = t.Border.Mix(t.Text, 0.45)
+		t.TextMuted = t.TextMuted.Mix(t.Text, 0.4)
+		t.Focus = t.Focus.Alpha(1)
+	}
+	t.FontSize = 14 * prefs.TextScale
+	if runtime.GOOS == "windows" {
+		t.Font = "Segoe UI Variable"
+	}
+	t.Selection = p.selection
+	c.SetTheme(t)
+}
+
+var motionHover = ui.Animation{Duration: 120 * time.Millisecond}
+var motionSelect = ui.Animation{Duration: 160 * time.Millisecond}
 
 // iconButton is a borderless button showing an icon, which a soft circle
 // marks under the pointer and which gives a little as it is pressed.
 func iconButton(c *ui.Context, icon *ui.SVG, size float32, color ui.Color, label string) ui.Element {
-	b := roundButton(c, size, color, label)
+	b := roundButton(c, size, color, label).Tooltip(label)
 	b.Children(func() { ui.Icon(c, icon).Size(size, size) })
 	return b
 }
@@ -110,12 +155,14 @@ func playPause(c *ui.Context, b ui.Element, playing bool, size float32) {
 
 // roundButton is the button of iconButton, without its icon.
 func roundButton(c *ui.Context, size float32, color ui.Color, label string) ui.Element {
-	b := ui.ButtonBase(c).Size(size+16, size+16).Center().Radius(999).Label(label).TextColor(color)
+	t := c.Theme()
+	target := max(40, size+16)
+	b := ui.ButtonBase(c).Size(target, target).Center().Radius(999).Label(label).TextColor(color)
 	bg := ui.Transparent
 	if b.Hovered() {
-		bg = ui.RGBA(128, 128, 128, 0.14)
+		bg = t.SurfaceHover
 	}
-	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
+	b.Background(b.AnimateColor("bg", bg, motionHover))
 	pose := ui.Pose{}
 	if b.Pressed() {
 		pose.Scale = 0.88
@@ -131,7 +178,7 @@ func pillButton(c *ui.Context, icon *ui.SVG, label string, bg, fg ui.Color) ui.E
 	if b.Hovered() {
 		fill = bg.Mix(ui.RGB(255, 255, 255), 0.12)
 	}
-	b.Background(b.AnimateColor("bg", fill, ui.Animation{Duration: 120 * time.Millisecond}))
+	b.Background(b.AnimateColor("bg", fill, motionHover))
 	pose := ui.Pose{}
 	if b.Pressed() {
 		pose.Scale = 0.96
@@ -157,7 +204,7 @@ func (a *app) cover(c *ui.Context, url string, px int, size, radius float32) ui.
 	}
 	box.Children(func() {
 		if in < 1 {
-			ui.Icon(c, iconNote).Size(size*0.3, size*0.3).TextColor(p.faint).Opacity(1 - in)
+			ui.Icon(c, iconWave).Size(size*0.42, size*0.42).TextColor(p.muted).Opacity(1 - in)
 		}
 		artImage(c, bmp, radius, in)
 	})
@@ -289,9 +336,9 @@ func segmented(c *ui.Context, selected *int, labels ...string) bool {
 		w, _ := c.MeasureText(0, ui.Span{Text: l, Size: 13})
 		width = max(width, w+26)
 	}
-	track, capsule, divider := ui.RGBA(0, 0, 0, 0.06), ui.RGB(255, 255, 255), ui.RGBA(0, 0, 0, 0.13)
+	track, capsule, divider := ui.Hex("#E7E2DC"), ui.Hex("#FCFBF9"), ui.Hex("#CFC9C2")
 	if t.Dark {
-		track, capsule, divider = ui.RGBA(255, 255, 255, 0.08), ui.RGBA(255, 255, 255, 0.24), ui.RGBA(255, 255, 255, 0.13)
+		track, capsule, divider = ui.Hex("#2B2C2E"), ui.Hex("#3B3C3E"), ui.Hex("#505153")
 	}
 	before := *selected
 	parts := ui.SegmentedBase(c, selected, len(labels))

@@ -91,6 +91,21 @@ For every changed surface, verify all of the following rather than judging the s
 
 Target: active 60 Hz work p95 ≤16.7 ms on this machine, with startup frames reported separately. If GPU counters are unavailable, GPU utilization stays **NOT_TESTED**.
 
-## 7. Test authorship rules
+## 7. D1 theme and shell verification
+
+| Check | Result | Evidence |
+|---|---|---|
+| Copper/Graphite light and dark palette | PASS | `TestDesignThemePreferences`, `-count=5` |
+| Desktop text scale and high contrast | PASS — 1.5× text, stronger border/focus, product accent retained | Automated test |
+| Opaque Windows sidebar | PASS | Native `design-evidence/d1/1-home.png`; pixel assertion in `TestSidebarOpaque` |
+| Compact navigation below 960 logical px | PASS — Plugins click changes route | `TestCompactNavigationAndPlayerTargets`, `-count=5` |
+| Required player targets at 900 logical px | PASS — play/progress/lyrics/queue/volume at least 40×40 | Same test; progress hit height corrected from 14 to 40 |
+| Internal suite | PASS — 9 packages | `go test ./internal/...` |
+| MyGo vet | PASS | `go tool mygo vet .` |
+| Windows build | PASS — `1.0.3-dev` | `go tool mygo build -platform windows/amd64 -skip-installer` |
+
+D1 native capture was taken at the host's 125% display scaling (1457×965 bitmap). It is visual evidence for the shell, not a substitute for the D5 DPI matrix. The first D1 capture exposed a black Windows sidebar material; the explicit opaque sidebar fill fixed it and the fresh capture was inspected. GPU, audible playback and hot-plug behavior remain **NOT_TESTED**.
+
+## 8. Test authorship rules
 
 Follow `AGENTS.md`: tests cover behavior that can break, not labels or static row order. UI tests use `ui.NewTester`, `newTestApp`, real model actions and accessibility labels. New UI tests run with `-count=5`; a flaky test is fixed or removed, not retried into a green result.
