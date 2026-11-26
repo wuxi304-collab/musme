@@ -114,7 +114,10 @@ and persistent, with a non-destructive migration of the real version 2 index
 (300 of 300 tracks kept the IDs their likes and playlists named) and ghost
 entries for files that are away. See `TRACK_ID_MIGRATION.md`.
 
-The library itself was only read. The final read-only scan found the same
-300 audio files (50 mp3, 231 flac, 19 m4a) and 827 files unchanged in size and
-modification time; no file was moved, renamed, re-encoded or re-tagged. Every
-runtime test in G0–G6 used an isolated data directory.
+The library itself was only read. The read-only scan at that point found the
+same 300 audio files (50 mp3, 231 flac, 19 m4a) and 827 files unchanged in size
+and modification time; no file was moved, renamed, re-encoded or re-tagged.
+Every runtime test in G0–G6 used an isolated data directory. The 827 figure is
+a historical recursive snapshot (810 root files plus 17 metadata files); the
+current recursive count is 828. `FILE_INTEGRITY_DIFF.md` reconciles the counts
+and lists the five lyrics sidecars added after the 20:08 manifest.

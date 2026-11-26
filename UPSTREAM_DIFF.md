@@ -128,3 +128,27 @@ git branch -D musme/1.0.3-dev
 ```
 
 No music files under `C:\Users\wuxi3\Desktop\music` were modified by this branch.
+
+## 7. R0 vendored decoder fixes (2026-11-26)
+
+R0's full-library decode pass found two defects in the vendored MyGo decoders,
+both local divergences from upstream:
+
+| File | Fix | Evidence |
+| --- | --- | --- |
+| `vendor/github.com/egoist/mygo/audio/flac/flac.go` | Parenthesize the ID3 syncsafe size before adding the 10-byte header; stop at `STREAMINFO` sample count so trailing bytes return `io.EOF`. | `TestFLACID3TagSize`, `TestFLACTrailingBytes`, 300/300 real-library decode |
+| `vendor/github.com/egoist/mygo/audio/aac/aac.go` | Parenthesize the ID3 syncsafe size before adding the 10-byte header. | `TestADTSID3TagSize` |
+
+The first defect made `Alan Walker - Faded.flac` fail with
+`flac: not a FLAC file`: the decoder computed ID3 offset 210766 instead of
+210774 because `<<` binds tighter than `+` and `|` binds looser. The second
+made `CHROMANCE - Wrap Me In Plastic.flac` return an invalid-sync-code error
+after all 8,540,979 declared frames had decoded.
+
+`scripts/patch-mygo-audio.sh` now replays these files too, so a future
+`go mod vendor` does not silently drop the fixes. Verifying the replay exposed
+that the stored `device.go.patch` was older than the vendored implementation
+and would have removed the stale-device fallback; it has been refreshed to the
+current file and the script is now idempotent. No upstream fetch was made, and
+no claim is made that upstream has accepted these changes. Full evidence is in
+`FILE_INTEGRITY_DIFF.md`; audible playback remains **NOT_TESTED**.

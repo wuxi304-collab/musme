@@ -104,7 +104,11 @@ The test snapshots size and modification time of all 827 files before the scan
 and asserts none moved. It also fails on any scanned extension outside the six
 the walker accepts.
 
-**Verdict: PASS** — 300 tracks indexed, 827 files byte-for-byte untouched.
+**Verdict: PASS** — 300 tracks indexed, 827 files byte-for-byte untouched at
+that snapshot. This is a historical recursive count; the current snapshot is
+828 files (810 in the library root plus 18 metadata files). The reconciliation,
+the five added LRC sidecars and the post-manifest ReplayGain changes are in
+`FILE_INTEGRITY_DIFF.md`.
 
 ### 1.6 Report-to-code consistency
 
