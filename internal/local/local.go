@@ -539,6 +539,10 @@ var lrcTime = regexp.MustCompile(`\[\d+:\d{2}`)
 // then what's in the tags if it's timed. QRC, enhanced LRC and TTML keep their
 // own word timings instead of being flattened into an ordinary LRC string.
 func (s *Source) Lyrics(id string) (*music.Lyrics, error) {
+	return s.readLyrics(id, false)
+}
+
+func (s *Source) readLyrics(id string, reportReadErrors bool) (*music.Lyrics, error) {
 	it, ok := s.cat.Load().byID[id]
 	if !ok {
 		return nil, music.ErrUnavailable
@@ -549,6 +553,9 @@ func (s *Source) Lyrics(id string) (*music.Lyrics, error) {
 	for _, ext := range []string{".lrc", ".LRC", ".qrc", ".QRC", ".ttml", ".TTML"} {
 		b, err := os.ReadFile(base + ext)
 		if err != nil {
+			if reportReadErrors && !os.IsNotExist(err) {
+				return nil, err
+			}
 			continue
 		}
 		name := filepath.Base(base) + ext
@@ -588,6 +595,9 @@ func (s *Source) Lyrics(id string) (*music.Lyrics, error) {
 	}
 	f, err := os.Open(it.Path)
 	if err != nil {
+		if reportReadErrors {
+			return nil, err
+		}
 		return &music.Lyrics{Reason: "the file could not be read"}, nil
 	}
 	defer f.Close()

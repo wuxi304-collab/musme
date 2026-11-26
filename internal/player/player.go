@@ -6,6 +6,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -314,19 +315,22 @@ func (p *Player) awaitFeed() {
 }
 
 // appendTracks adds tracks to the end of the queue, but those in it.
-func (p *Player) appendTracks(tracks []music.Track) {
+func (p *Player) appendTracks(tracks []music.Track) int {
 	type key struct{ source, id string }
 	in := make(map[key]bool, len(p.queue))
 	for _, t := range p.queue {
 		in[key{t.Source, t.ID}] = true
 	}
+	added := 0
 	for _, t := range tracks {
 		if k := (key{t.Source, t.ID}); !in[k] {
 			in[k] = true
 			p.order = append(p.order, len(p.queue))
 			p.queue = append(p.queue, t)
+			added++
 		}
 	}
+	return added
 }
 
 // shuffleOrder puts the order in a random one with first at its head, or
@@ -364,6 +368,149 @@ func (p *Player) Current() *music.Track { return p.track }
 
 // Queue returns the tracks queued, in the order they were given.
 func (p *Player) Queue() []music.Track { return p.queue }
+
+// Enqueue appends tracks not already queued and ends a radio feed.
+func (p *Player) Enqueue(tracks []music.Track) int {
+	hadRadio := p.radio != "" || p.feed != nil
+	p.endRadio()
+	added := p.appendTracks(tracks)
+	if added > 0 {
+		p.dropAhead()
+		p.sync()
+	} else if hadRadio {
+		p.sync()
+	}
+	return added
+}
+
+// PlayNext moves tracks immediately after the current one, adding any missing.
+func (p *Player) PlayNext(tracks []music.Track) int {
+	if p.at < 0 {
+		return p.Enqueue(tracks)
+	}
+	hadRadio := p.radio != "" || p.feed != nil
+	p.endRadio()
+	type key struct{ source, id string }
+	queued := make(map[key]int, len(p.queue))
+	for i, t := range p.queue {
+		queued[key{t.Source, t.ID}] = i
+	}
+	current := p.order[p.at]
+	seen := make(map[key]bool, len(tracks))
+	var targets []int
+	for _, t := range tracks {
+		k := key{t.Source, t.ID}
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		if i, ok := queued[k]; ok {
+			if i != current {
+				targets = append(targets, i)
+			}
+			continue
+		}
+		queued[k] = len(p.queue)
+		p.queue = append(p.queue, t)
+		targets = append(targets, queued[k])
+	}
+	if len(targets) == 0 {
+		if hadRadio {
+			p.sync()
+		}
+		return 0
+	}
+	moving := make(map[int]bool, len(targets))
+	for _, i := range targets {
+		moving[i] = true
+	}
+	order := make([]int, 0, len(p.order)+len(targets))
+	for _, i := range p.order {
+		if !moving[i] {
+			order = append(order, i)
+		}
+	}
+	insert := slices.Index(order, current) + 1
+	order = append(order, make([]int, len(targets))...)
+	copy(order[insert+len(targets):], order[insert:])
+	copy(order[insert:], targets)
+	p.order, p.at = order, insert-1
+	p.dropAhead()
+	p.sync()
+	return len(targets)
+}
+
+// RemoveFromQueue removes a queued track and ends radio continuation, but never the one playing.
+func (p *Player) RemoveFromQueue(index int) bool {
+	if index < 0 || index >= len(p.queue) || p.at < 0 || p.order[p.at] == index {
+		return false
+	}
+	p.endRadio()
+	removedAt := -1
+	for at, i := range p.order {
+		if i == index {
+			removedAt = at
+			break
+		}
+	}
+	p.queue = append(p.queue[:index], p.queue[index+1:]...)
+	for i := range p.order {
+		if p.order[i] == index {
+			p.order = append(p.order[:i], p.order[i+1:]...)
+			break
+		}
+	}
+	for i := range p.order {
+		if p.order[i] > index {
+			p.order[i]--
+		}
+	}
+	if removedAt < p.at {
+		p.at--
+	}
+	currentIndex := p.order[p.at]
+	p.track = &p.queue[currentIndex]
+	p.dropAhead()
+	p.sync()
+	return true
+}
+
+// MoveInQueue moves a play-order position and ends radio continuation without changing the playing track.
+func (p *Player) MoveInQueue(from, to int) bool {
+	if from < 0 || to < 0 || from >= len(p.order) || to >= len(p.order) || from == to {
+		return false
+	}
+	if p.at >= 0 && (from == p.at || to == p.at) {
+		return false
+	}
+	p.endRadio()
+	p.order[from], p.order[to] = p.order[to], p.order[from]
+	p.dropAhead()
+	p.sync()
+	return true
+}
+
+// ClearUpcoming removes everything after the current track and keeps the play history before it.
+func (p *Player) ClearUpcoming() bool {
+	if p.at < 0 || p.at+1 >= len(p.order) {
+		return false
+	}
+	p.endRadio()
+	kept := make([]music.Track, p.at+1)
+	remap := make([]int, len(p.queue))
+	for i, index := range p.order[:p.at+1] {
+		remap[index] = i
+		kept[i] = p.queue[index]
+	}
+	for i := range p.order[:p.at+1] {
+		p.order[i] = remap[p.order[i]]
+	}
+	p.queue, p.order = kept, p.order[:p.at+1]
+	p.track = &p.queue[p.order[p.at]]
+	p.dropAhead()
+	p.sync()
+	return true
+}
 
 // Playing reports what the listener wants: false while paused.
 func (p *Player) Playing() bool { return p.playing }

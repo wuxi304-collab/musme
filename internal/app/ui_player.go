@@ -467,7 +467,7 @@ func (a *app) playerBar(c *ui.Context) {
 				a.nowPlaying, a.npPane = true, a.lyricsPaneChosen()
 			}
 			if iconButton(c.Key("queue"), iconQueue, 16, p.muted, T("Queue")).Clicked() && tr != nil {
-				a.nowPlaying, a.npPane = true, paneQueue
+				a.openQueueDrawer()
 			}
 			a.volumeButton(c, p.text.Alpha(0.75))
 		})

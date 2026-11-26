@@ -210,7 +210,7 @@ func TestNavigationIsTheSidebar(t *testing.T) {
 		}
 		return labels
 	}
-	if labels := strings.Join(got(), ","); labels != "Top Songs,My FM,Home" {
+	if labels := strings.Join(got(), ","); labels != "Top Songs,My FM,Home,Vault" {
 		t.Fatalf("sidebar: %s", labels)
 	}
 	tt := ui.NewTester(a.view, 1200, 800)
@@ -225,7 +225,7 @@ func TestNavigationIsTheSidebar(t *testing.T) {
 		t.Error("an entry the source didn't list")
 	}
 	f.info.Navigation = nil
-	if labels := strings.Join(got(), ","); labels != "Home,Liked Songs,Radio,Podcasts" {
+	if labels := strings.Join(got(), ","); labels != "Home,Liked Songs,Radio,Podcasts,Vault" {
 		t.Fatalf("default sidebar: %s", labels)
 	}
 }
@@ -507,7 +507,7 @@ func TestHomeLocalLibraryUsesIndex(t *testing.T) {
 	if err := tt.Click("Open Local Library"); err != nil {
 		t.Fatal(err)
 	}
-	if a.route != (route{page: pageBrowse, src: local.ID, id: "songs"}) {
+	if a.route != (route{page: pageVault, src: local.ID}) {
 		t.Errorf("opened %+v", a.route)
 	}
 }

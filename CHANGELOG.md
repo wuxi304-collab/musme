@@ -18,6 +18,8 @@ Not a stable release. It becomes `1.0.3` only when every gate in
 - Listening Home with real continue-listening transport, recent/playlist shelves, local-index status and compact-layout controls; native Signal shows only declared or measured playback fields and opens the existing output settings (`UI_REGRESSION.md` §8).
 - Lyrics reading size/alignment, a global-offset control, and session-only lyric drafts with undo, difference preview, audition, apply and discard. Drafts never write sidecars or audio tags, and edited lines clear stale word timing (`UI_REGRESSION.md` §9).
 - musme Lab now has a clearly labeled synthetic Demo preview, Energy Saver, responsive preview-first compact layout and a reset scoped to visual/lyric experiments. Motion rules are recorded in `MOTION_PROFILE.md`.
+- Vault adds a read-only indexed-library workspace with measured-versus-unscanned metrics, availability/search filters, evidence, audit progress/cancel/retry, a no-change batch preview and JSON report export. It never rescans folders, merges suspected duplicates, modifies music files or uploads audio.
+- Lens adds an app-scoped Ctrl/Cmd+K native command panel with debounced source search, stale-result guards, keyboard execution and real track context actions. The queue drawer and song menus now share real player queue operations.
 
 ### Fixed
 
@@ -33,12 +35,20 @@ Not a stable release. It becomes `1.0.3` only when every gate in
 - The narrow Lab layout keeps its Demo preview and reset button in the first screen instead of burying them below all controls.
 - A lyric draft left open across a track change can no longer apply or discard over the new track's lyrics.
 - Undo after applying a draft now synchronizes playback, reverting an applied edit to the original can be applied again, and discard/reopen no longer leaves an unusable edit map.
+- Queue removal no longer panics on a briefly stale virtualized row; unavailable upcoming tracks can be removed, while the current row cannot be moved or deleted.
+- Queue edits preserve the current song, invalidate prefetched ahead audio and end radio continuation; repeated enqueue/play-next operations deduplicate by source and stable track ID and still save radio termination.
+- Clear Upcoming now keeps played history so Previous remains usable, and queue row focus follows the song through reorder/removal instead of activating its former neighbor.
+- Queue drawer keys use a per-build queue snapshot, preventing duplicate native row keys when a context-menu action changes play order during layout.
+- Vault unscanned metrics no longer act like measured-zero filters; incomplete duplicate identity cannot prove zero duplicates, and unreadable lyrics are not classified as missing.
+- Song and playlist menus no longer dereference a missing plugin library after its source is disabled or removed.
+- Lens no longer reopens with stale query text beside fresh commands, Escape/backdrop cancel pending searches, and a result's context menu uses the same real queue actions as other song rows.
 
 ### Notes
 
 - Version stays `1.0.3-dev`: the endpoint meter proves samples entered the mix, not that a speaker was heard. Manual acceptance steps are in `PLAYBACK_VALIDATION.md` §6.
 - The installed 1.0.1 was not overwritten; this build was generated as a separate artifact.
-- D2/D3 visual evidence is headless Tester output at 1440×900, 1180×780, 1000×800, 900×700 and 640×800 logical px. Native DPI, GPU, hot-plug and audible checks remain **NOT_TESTED**; the version remains `1.0.3-dev`.
+- D2/D3/D4 visual evidence is headless Tester output at 1440×900, 1180×780, 1000×800, 900×700, 760×800 and 640×800 logical px. Native DPI, GPU, hot-plug and audible checks remain **NOT_TESTED**; the version remains `1.0.3-dev`.
+- Lens can reject obsolete replies but cannot abort an already-running source search because the existing `music.Source.Search` API has no context. No resident assistant or new network service was added.
 
 ## [1.0.2] - 2026-11-25
 

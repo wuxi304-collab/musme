@@ -166,7 +166,7 @@ func (a *app) localLibraryStrip(c *ui.Context) {
 	})
 	if b.Clicked() {
 		if len(a.local.Folders()) > 0 {
-			a.open(route{page: pageBrowse, src: local.ID, id: "songs"})
+			a.open(route{page: pageVault})
 		} else {
 			a.addMusicFolder()
 		}

@@ -1,6 +1,6 @@
 # musme Design & Experience — Feature Matrix
 
-**Status:** D0 capability inventory with D1–D3 implementation evidence. Design-iteration work is not marked complete until its code and runtime checks pass.
+**Status:** D0 capability inventory with D1–D4 implementation evidence. Design-iteration work is not marked complete until its code and runtime checks pass.
 
 ## 1. Reading the matrix
 
@@ -18,7 +18,7 @@
 | Hot-plug recovery | No | §4: NOT_TESTED, one render endpoint | Keep error/fallback truthful | Must remain NOT_TESTED; do not claim support |
 | WASAPI exclusive / bit-perfect | No | §4: not attempted | Hide or mark unsupported | Never label shared mode as bit-perfect |
 | Progress seek | Yes | §2: seek test PASS | Click/drag/keyboard with preview/commit separation | Core player interaction is incomplete |
-| Queue and transport | Yes | Existing native player bar and tests | One shared model across bar/stage/drawers | UI can show contradictory playback state |
+| Queue and transport | Yes | Existing native player bar; D4 drawer/action/focus/history tests `-count=5` | One shared model across bar/stage/drawer; stable row identity, preserved Previous history, current-audio protection and radio termination on every real edit | UI can show contradictory playback state, focus the wrong song or restart the current song |
 | Favorites and playlists | Yes | §3: stable ID behavior PASS; D2 recent-card actions PASS | Real actions on home, rows and stage | Home actions become decorative |
 | Real cover artwork | Yes | Existing artwork cache and source data | Track/album art or original placeholder | Do not use concept-image covers |
 | Audible listening | Yes for release | §2.1: NOT_TESTED | User listening check on an isolated build | Keep build `1.0.3-dev`; no audible PASS claim |
@@ -52,23 +52,24 @@
 
 | Capability | Must? | Current evidence | Design-iteration target | Skip consequence |
 |---|---|---|---|---|
-| Read-only library audit | Yes | `LIBRARY_AUDIT.md` and local index; D2 home strip uses real scan/count state | D2 strip implemented; full Vault audit route remains D4 | Keep existing audit entry; no invented summary |
-| Metric filtering | Yes | Existing audit UI | Metric opens matching filtered records | Metric must not be a dead button |
-| Unknown vs zero | Yes | Data model distinction to verify | Explicit Unknown/未扫描 and 0 | Never render missing data as zero |
-| Duplicate detection | Optional | Existing audit capabilities to verify | Read-only suspected-duplicate list | Never auto-merge |
-| File availability / technical metadata | Yes when scanned | Existing index fields | Show scanned evidence and timestamp | Mark not scanned |
-| Batch mutation / deletion | No | Out of scope for this UI iteration | Keep default read-only | No delete/move/re-encode/upload action |
-| Report export | Optional | Existing export capability to verify | Export existing audit result | Mark unavailable rather than simulate progress |
+| Read-only library audit | Yes | `LIBRARY_AUDIT.md` and local index; D4 `internal/local/vault.go` plus app tests | Snapshot existing immutable catalog, check indexed paths/lyrics, report progress/cancel/retry | Keep existing audit entry; no invented summary or rescan |
+| Metric filtering | Yes | D4 metric, availability, search and compact-geometry tests `-count=5` | Measured metric opens matching filtered records; unscanned cards are intentionally disabled; filters compose with real availability | A measured metric must not be a dead button; an unscanned metric must not pretend to be a zero-valued filter |
+| Unknown vs zero | Yes | D4 local/app tests distinguish non-nil zero from nil `notScanned`; unreadable lyrics stay errors | Explicit Unknown/未扫描 and 0 | Never render missing or unreadable data as zero/missing |
+| Duplicate detection | Optional | D4 RecordingID/FileID group tests; incomplete identity makes a zero inconclusive | Read-only suspected-duplicate list with coverage disclosed | Never auto-merge or claim complete duplicate coverage without both IDs |
+| File availability / technical metadata | Yes when scanned | D4 live `os.Stat`; indexed duration/size/gain only | Show scanned evidence and timestamp; codec/sample rate/channels remain not scanned | Mark not scanned |
+| Batch change preview | Yes | D4 read-only impact estimate and visible no-change warning | Preview affected counts without mutating files | No delete/move/re-encode/upload action |
+| Batch mutation / deletion | No | Not implemented; Vault has no writer or merge path | Remain unavailable | No delete/move/re-encode/upload action |
+| Report export | Optional | D4 selected-path JSON export test and stable lower-camel keys | Export the existing snapshot with `0o600` permissions | Mark unavailable rather than simulate progress |
 
 ## 6. Lens / command palette
 
 | Capability | Must? | Current evidence | Design-iteration target | Skip consequence |
 |---|---|---|---|---|
-| Ctrl+K local palette | Yes | Not yet verified in source | App-scoped command with conflict check | Omit only with documented shortcut conflict |
-| Song/album/artist/playlist search | Yes | Existing search UI/model | Reuse real search and stable IDs | Do not show unverified commands |
-| Settings commands | Yes | Existing routes/settings | Open real pages/actions | No placeholder command rows |
-| Keyboard navigation | Yes | MyGo native controls | Up/down/Enter/Escape, focus restore | Palette is not acceptable |
-| Stale result cancellation | Yes | Search job behavior to verify | Reject obsolete results | Avoid stale/wrong track actions |
+| Ctrl+K local palette | Yes | D4 `TestLensShortcutAndFocus`, `-count=5`; Ctrl on Windows, Cmd on macOS | App-scoped command with existing shortcut handling | Omit only with documented shortcut conflict |
+| Song/album/artist/playlist search | Yes | D4 real `music.Source.Search` integration and playback tests | Reuse real search and stable IDs; track context menu uses real queue actions | Do not show unverified commands |
+| Settings commands | Yes | D4 command model opens existing settings pages and capability-gated sections | Open real pages/actions | No placeholder command rows |
+| Keyboard navigation | Yes | D4 Up/Down/Enter/Escape, compact command geometry and focus tests `-count=5`; native window-manager restoration NOT_TESTED | Native list/input behavior; close restores prior focus where the platform supports it | Palette is not acceptable; unmeasured native focus restoration must stay NOT_TESTED |
+| Debounce / stale results | Yes | D4 rebuild keeps one pending timer; old query/closed/source replies and Escape/backdrop cleanup rejected `-count=5` | 220 ms debounce and generation/source/query guards | Running `Source.Search` calls have no context and cannot be aborted; stale replies must never execute |
 | LLM / network assistant | No | Not part of the product | None | Do not add a resident service |
 
 ## 7. Pulse / Flow / Lab
@@ -76,7 +77,7 @@
 | Capability | Must? | Current evidence | Design-iteration target | Skip consequence |
 |---|---|---|---|---|
 | Hover/selection micro-interaction | Yes | MyGo animation API available | 120/160 ms, reduced-motion aware | Immediate state change is acceptable fallback |
-| Drawer transition | Yes | Existing overlay/sidebar patterns | 220 ms, reversible, stop when settled | Direct display under reduced motion |
+| Drawer transition | Yes | D4 queue drawer uses the native 220 ms enter/exit transition and direct reduced-motion path; native frame timing NOT_TESTED | 220 ms, reversible, stop when settled | Direct display under reduced motion |
 | Cover-to-stage | Yes | Existing playback stage | 320 ms reversible transition | No positional animation under reduced motion |
 | Real audio-reactive visual | Optional | No safe UI sampling point confirmed | Only real PCM, bounded and off audio thread | Static progress plus “not implemented” |
 | Smoke progress / smoke background | Optional | Existing three Lab toggles | Preserve persisted compatibility, default off | Do not silently remove user settings |

@@ -1,6 +1,6 @@
 # musme Design & Experience — UI Regression
 
-**Status:** D0 baseline captured; implementation checks are added per stage.  
+**Status:** D0 baseline captured; D1–D4 implementation checks are recorded. D5 native/runtime acceptance remains pending.
 **Rule:** A green build or unit suite is not a visual acceptance result. Runtime claims below name the actual view, input and observed state.
 
 ## 1. Automated baseline
@@ -54,15 +54,17 @@ A 200% DPI run is required when the host can emulate it; otherwise record **NOT_
 | Seek click | Click a point on player progress | Position commits near the clicked fraction | NOT_TESTED |
 | Seek drag/cancel | Drag preview, release outside/cancel | Preview may move; committed position does not | NOT_TESTED |
 | Keyboard seek | Focus progress, use arrows/Home/End | Position changes by the declared step/bounds | NOT_TESTED |
-| Queue | Open queue, choose a track | Current track and player bar update together | NOT_TESTED |
+| Queue | Open drawer, jump, right-click, remove/move/clear | Shared current track; invalid current-row edits refused; duplicate enqueue suppressed | AUTOMATED PASS — open/close/focus/backdrop/jump/actions/removal rules, `-count=5`; native gesture NOT_TESTED |
 | Volume | Change volume independently | Volume changes without opening device/quality UI | AUTOMATED PASS — Signal/volume exclusivity preserves level; native gesture NOT_TESTED |
 | Signal truthfulness | Open quality with known and unknown fields | Known values shown; missing values read Unknown | AUTOMATED PASS — pre-decode, measured, remote and visible-field tests; native DPI/audio NOT_TESTED |
 | Output selection | Click Signal → Output Settings | Existing Settings → Playback endpoint selector opens | AUTOMATED PASS — real click sets playback settings route; native window NOT_TESTED |
 | Lyrics seek | Click a valid lyric timestamp | Player seeks and current line relocates immediately | NOT_TESTED |
 | Lyrics fallback | Edit a word-timed line | Edited line uses line timing; original word timings remain unchanged | AUTOMATED PASS — `TestLyricDraftClearsWordTiming`, `-count=5`; native NOT_TESTED |
 | Lyric draft | Edit, preview, audition, undo, apply and discard | Preview leaves player copy untouched; apply/discard remain in memory; audition seeks | AUTOMATED PASS — D3 draft/tools tests, `-count=5`; no file/tag writer |
-| Vault filter | Click an audit metric | Filtered list matches the metric definition | NOT_TESTED |
-| Command palette | Ctrl+K, type, arrows, Enter, Escape | Real local action runs; Escape restores focus | NOT_TESTED |
+| Vault filter | Click metric/availability and search | Filtered list matches metric definition; selected evidence follows the row | AUTOMATED PASS — metric/search/availability/evidence tests, `-count=5`; native NOT_TESTED |
+| Vault audit | Run, cancel, retry; deliver obsolete completion | Progress visible; cancel stops loading; old completion cannot replace snapshot | AUTOMATED PASS — `TestVaultCancelAndRetry`, `TestVaultRejectsObsoleteAuditCompletion`, `-count=5` |
+| Vault export | Export selected JSON report | Stable keys and selected path only; no indexed music mutation | AUTOMATED PASS — `TestVaultExportReport`; local no-write manifest test PASS |
+| Command palette | Ctrl+K, type, arrows, Enter, Escape | Real local action runs; one debounce; stale replies rejected | AUTOMATED PASS — Lens command/search/stale/rebuild tests, `-count=5`; native focus restoration NOT_TESTED |
 | Lab persistence | Toggle, restart isolated app | Value persists and takes effect without touching audio files | NOT_TESTED |
 | Lab rollback | Restore defaults | Only documented experimental settings reset | AUTOMATED PASS — volume/device/offset preserved, `-count=5`; restart persistence NOT_TESTED |
 | Compact width | Resize below 960 px | No page-level horizontal overflow; required controls remain | AUTOMATED PASS — 900×700 Home/Signal and 640×800 preview-first Lab; native resize NOT_TESTED |
@@ -154,6 +156,44 @@ The first D3 frame pass exposed two evidence/layout defects: the dark narrow Lab
 
 D3 screenshots are headless MyGo Tester output at 1180×780, 1000×800, 900×700 and 640×800 logical px with synthetic data. They do not prove native DPI, GPU behavior, audible playback, hot-plug recovery or persistence across an app restart. The draft never writes a lyrics sidecar or audio tag.
 
-## 10. Test authorship rules
+## 10. D4 Vault, Lens and queue verification
+
+| Check | Result | Evidence |
+|---|---|---|
+| Vault distinguishes measured zero from not scanned; unscanned cards cannot filter | PASS — `-count=5` | `TestVaultMetricsShowZeroAndUnknown`, `TestVaultUnscannedMetricDoesNotFilter` |
+| Vault metric, availability and text filters use real snapshot fields | PASS — `-count=5` | `TestVaultMetricFilterAndEvidence`, `TestVaultSearchFiltersTracks`, `TestVaultAvailabilityFilters` |
+| Vault duplicate zero is unknown without complete RecordingID + FileID coverage | PASS — `-count=5` | `TestVaultDuplicateZeroRequiresCompleteIdentity`; positive counts disclose incomplete coverage |
+| Vault unreadable lyrics are errors, not missing lyrics | PASS — `-count=5` | `TestVaultUnreadableLyricsAreNotMissing`; public player lyric contract unchanged |
+| Vault progress, cancel, retry and stale completion | PASS — `-count=5` | `TestVaultCancelAndRetry`, `TestVaultRejectsObsoleteAuditCompletion` |
+| Vault export has stable JSON keys and selected-path write only | PASS | `TestVaultExportReport`; `0o600` output in `exportVault` |
+| Vault never changes source catalog or library files | PASS — `-count=5` | `TestVaultSnapshotDoesNotWrite`, including before/after SHA-256 manifests |
+| Compact Vault filters remain inside 760 px and clickable after scrolling | PASS — `-count=5` | `TestVaultCompactFiltersRemainReachable`; measured bounds and real clicks |
+| Lens app shortcut, focus and real keyboard command | PASS — `-count=5` | `TestLensShortcutAndFocus`, compact `TestLensKeyboardExecutesRealCommand` |
+| Lens source results play; unavailable results do not | PASS — `-count=5` | `TestLensSearchPlaysSourceResult`, `TestLensDisabledResultAndUnicodeMatch` |
+| Lens rejects old query/closed/source replies and keeps one debounce across rebuilds | PASS — `-count=5` | `TestLensRejectsStaleSearchResults`, `TestLensRebuildKeepsSinglePendingSearch` |
+| Lens Escape/backdrop dismissal cancels its pending search | PASS — `-count=5` | `TestLensDismissalCancelsPendingSearch` |
+| Lens track context menu adds to the real queue once | PASS — `-count=5` | `TestLensResultAddsToQueue` |
+| Queue drawer closes by button/Escape/backdrop and restores focus | PASS — `-count=5` | `TestQueueDrawerOpensAndCloses`, `TestQueueDrawerRestoresFocus`, `TestQueueDrawerBackdropCloses` |
+| Queue row focus follows stable track identity through reorder/removal | PASS — `-count=5` | `TestQueueDrawerFocusFollowsTrack`; per-build queue snapshot prevents duplicate row keys |
+| Queue actions preserve current audio and enforce row rules | PASS — `-count=5` | `TestQueueDrawerContextActions`, `TestQueueDrawerRemovalRules`; seven player queue tests |
+| Clear Upcoming preserves played history for Previous | PASS — `-count=5` | `TestClearUpcomingKeepsHistoryAndCurrentTrack` |
+| Duplicate enqueue/play-next still saves radio termination | PASS — `-count=5` | `TestDuplicateQueueEditSavesRadioTermination` |
+| Every real queue edit ends radio continuation | PASS — `-count=5` | `TestQueueEditsEndRadio` |
+| Compact queue actions and long titles stay inside the drawer | PASS — `-count=5` | `TestQueueDrawerClearUpcoming`, `TestQueueDrawerLongTitleStaysInsideCompactDrawer` |
+| English/Chinese catalog completeness | PASS | `go test ./internal/i18n` |
+| Full internal suite | PASS — 9 packages | `go test ./internal/...`; app 46.191 s in this run |
+| MyGo stored-value/goroutine checks | PASS | `go tool mygo vet .` |
+| Windows development build | PASS — `1.0.3-dev`, 30,115,328 bytes | `build/windows-amd64/musme.exe`; SHA-256 `c4b51672854acd5e1b1bc02a01a3bf2b1506780dbabdc725ac164c087abaa0d2` |
+| D4 visual matrix | PASS — 12 deterministic headless frames regenerated and inspected | `design-evidence/d4/`; Vault/Lens/queue in light/dark at 1440×900 and 760×800 |
+
+The first D4 Vault render crowded metric labels, values and detail into one line. Cards now use a fixed vertical hierarchy, and the batch preview calls the metadata count “issues” rather than falsely calling it completion. The final review also disabled unscanned metric cards, made incomplete duplicate identity conservative, preserved lyric read errors, kept Previous history when clearing upcoming rows, and saved radio termination even when a duplicate queue edit adds no row.
+
+Queue rows and buttons use separate stable key namespaces. Each drawer build snapshots queue order and track values before assigning list keys, because a native menu action can mutate the player while MyGo is laying out the list; reading the live order during key lookup produced duplicate keys in the five-repeat regression. Focus now follows the song through reorder and removal, and Enter activates that same song.
+
+Lens stops its pending debounce on query change, explicit close, Escape and backdrop dismissal, and rejects stale replies by generation, query, open state and active-library identity. `music.Source.Search` has no context parameter, so an already-running four-kind search cannot be aborted; this is a documented limitation, not a cancellation claim. Searches remain serial to avoid changing source concurrency behavior without evidence.
+
+D4 screenshots are headless MyGo Tester output at 1440×900 and 760×800 logical px with synthetic data. They do not prove native Windows DPI, focus behavior under the real window manager, GPU, audible playback, hot-plug recovery or restart persistence. Those items remain D5/NOT_TESTED.
+
+## 11. Test authorship rules
 
 Follow `AGENTS.md`: tests cover behavior that can break, not labels or static row order. UI tests use `ui.NewTester`, `newTestApp`, real model actions and accessibility labels. New UI tests run with `-count=5`; a flaky test is fixed or removed, not retried into a green result.

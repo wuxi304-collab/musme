@@ -32,6 +32,18 @@ func (a *app) songItems(tr *music.Track, pid string) func(m *ui.Menu) {
 		if names := tr.ArtistNames(); names != "" && m.Item(T("Copy Title and Artists")).Chosen() {
 			copyText(tr.Name + " - " + names)
 		}
+		if !tr.Unavailable {
+			m.Separator()
+			if m.Item(T("Play Next")).Chosen() {
+				a.pl.PlayNext([]music.Track{*tr})
+				a.toast = T("Playing next")
+			}
+			if m.Item(T("Add to Queue")).Chosen() {
+				if a.pl.Enqueue([]music.Track{*tr}) > 0 {
+					a.toast = T("Added to queue")
+				}
+			}
+		}
 		if tr.URL != "" {
 			m.Separator()
 			if m.Item(T("Copy Link")).Chosen() {
@@ -45,22 +57,22 @@ func (a *app) songItems(tr *music.Track, pid string) func(m *ui.Menu) {
 			}
 		}
 		// Its artists', album's and show's pages, those the source has.
-		linked := tr.Album.ID != "" && lib.can("album") || tr.ShowID != "" && lib.can("show")
+		linked := lib != nil && (tr.Album.ID != "" && lib.can("album") || tr.ShowID != "" && lib.can("show"))
 		for _, ar := range tr.Artists {
-			linked = linked || ar.ID != "" && lib.can("artist")
+			linked = linked || lib != nil && ar.ID != "" && lib.can("artist")
 		}
 		if linked {
 			m.Separator()
 		}
-		if tr.ShowID != "" && lib.can("show") && m.Item(T("Go to Podcast")).Chosen() {
+		if lib != nil && tr.ShowID != "" && lib.can("show") && m.Item(T("Go to Podcast")).Chosen() {
 			a.openPage(route{page: pageShow, src: lib.id, id: tr.ShowID})
 		}
 		for _, ar := range tr.Artists {
-			if ar.ID != "" && lib.can("artist") && m.Item(Tf("Go to Artist: %s", ar.Name)).Chosen() {
+			if lib != nil && ar.ID != "" && lib.can("artist") && m.Item(Tf("Go to Artist: %s", ar.Name)).Chosen() {
 				a.openArtist(lib.id, ar.ID)
 			}
 		}
-		if tr.Album.ID != "" && lib.can("album") && m.Item(Tf("Go to Album: %s", tr.Album.Name)).Chosen() {
+		if lib != nil && tr.Album.ID != "" && lib.can("album") && m.Item(Tf("Go to Album: %s", tr.Album.Name)).Chosen() {
 			a.openPage(route{page: pageAlbum, src: lib.id, id: tr.Album.ID})
 		}
 		a.playlistItems(m, tr, pid)

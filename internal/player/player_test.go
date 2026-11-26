@@ -4,6 +4,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -302,6 +303,144 @@ func TestPrevSkipsBack(t *testing.T) {
 	settle(t, ch, p)
 	if p.Current().ID != "c" || !p.Playing() {
 		t.Errorf("next went to %s, playing %v", p.Current().ID, p.Playing())
+	}
+}
+
+// Play-next inserts after the current row without disturbing the existing order.
+func TestPlayNextInsertsAfterCurrent(t *testing.T) {
+	p := &Player{at: 1, order: []int{0, 1, 2}}
+	p.Cue([]music.Track{{Source: "s", ID: "a"}, {Source: "s", ID: "b"}, {Source: "s", ID: "c"}})
+	p.at, p.order, p.track = 1, []int{0, 1, 2}, &p.queue[1]
+	p.PlayNext([]music.Track{{Source: "s", ID: "d"}, {Source: "s", ID: "e"}})
+	order, at := p.PlayOrder()
+	if at != 1 || !slices.Equal(order, []int{0, 1, 3, 4, 2}) {
+		t.Fatalf("play next changed the wrong rows: order=%v at=%d", order, at)
+	}
+	if got := p.PlayNext([]music.Track{{Source: "s", ID: "c"}}); got != 1 {
+		t.Fatalf("moved %d existing tracks", got)
+	}
+	order, at = p.PlayOrder()
+	if at != 1 || !slices.Equal(order, []int{0, 1, 2, 3, 4}) {
+		t.Fatalf("moving an existing row left order=%v at=%d", order, at)
+	}
+}
+
+// Adding to the queue skips tracks already there and does not restart playback.
+func TestEnqueueSkipsQueuedTracks(t *testing.T) {
+	p := &Player{at: -1}
+	p.Cue([]music.Track{{Source: "s", ID: "a"}})
+	before := p.Current()
+	if got := p.Enqueue([]music.Track{{Source: "s", ID: "a"}, {Source: "s", ID: "b"}, {Source: "s", ID: "b"}}); got != 1 {
+		t.Fatalf("added %d tracks", got)
+	}
+	if p.Current() != before || len(p.Queue()) != 2 || p.Queue()[1].ID != "b" {
+		t.Fatal("enqueue replaced the current playback or kept duplicates")
+	}
+}
+
+// Removing a row before the current one keeps the same track playing.
+func TestRemoveQueueRowKeepsCurrentTrack(t *testing.T) {
+	p := &Player{at: 1, order: []int{2, 0, 1}}
+	p.Cue([]music.Track{{ID: "a"}, {ID: "b"}, {ID: "c"}})
+	p.at, p.order, p.track = 1, []int{2, 0, 1}, &p.queue[0]
+	if !p.RemoveFromQueue(2) || p.Current().ID != "a" {
+		t.Fatal("removing an earlier row changed the current track")
+	}
+	order, at := p.PlayOrder()
+	if at != 0 || !slices.Equal(order, []int{0, 1}) {
+		t.Fatalf("removal left order=%v at=%d", order, at)
+	}
+	if p.RemoveFromQueue(0) {
+		t.Fatal("removed the playing track")
+	}
+}
+
+// Queue reordering changes future play without moving the current row.
+func TestMoveQueueRowKeepsCurrentTrack(t *testing.T) {
+	p := &Player{at: 1, order: []int{0, 1, 2, 3}}
+	p.Cue([]music.Track{{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}})
+	p.at, p.order, p.track = 1, []int{0, 1, 2, 3}, &p.queue[1]
+	if !p.MoveInQueue(3, 2) || p.Current().ID != "b" {
+		t.Fatal("moving a future row changed playback")
+	}
+	order, at := p.PlayOrder()
+	if at != 1 || !slices.Equal(order, []int{0, 1, 3, 2}) {
+		t.Fatalf("move left order=%v at=%d", order, at)
+	}
+	if p.MoveInQueue(1, 0) {
+		t.Fatal("moved the current row")
+	}
+}
+
+// Clearing upcoming rows keeps the current track and the history Previous needs.
+func TestClearUpcomingKeepsHistoryAndCurrentTrack(t *testing.T) {
+	p := &Player{at: 1, order: []int{2, 0, 1, 3}}
+	p.Cue([]music.Track{{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}})
+	p.at, p.order, p.track = 1, []int{2, 0, 1, 3}, &p.queue[0]
+	p.AttachRadio("radio", func(func([]music.Track)) {})
+	if !p.ClearUpcoming() || p.Radio() != "" {
+		t.Fatal("clear did not stop the radio")
+	}
+	order, at := p.PlayOrder()
+	if len(p.Queue()) != 2 || p.Current().ID != "a" || !slices.Equal(order, []int{0, 1}) || at != 1 {
+		t.Fatalf("clear left queue=%+v order=%v at=%d current=%+v", p.Queue(), order, at, p.Current())
+	}
+	if p.Queue()[p.order[0]].ID != "c" || p.ClearUpcoming() {
+		t.Fatal("clear lost the previous song or still found upcoming rows")
+	}
+}
+
+// A duplicate queue edit still saves that a paused radio was ended.
+func TestDuplicateQueueEditSavesRadioTermination(t *testing.T) {
+	for _, action := range []string{"enqueue", "next"} {
+		t.Run(action, func(t *testing.T) {
+			p := &Player{at: -1}
+			p.Cue([]music.Track{{Source: "s", ID: "a"}, {Source: "s", ID: "b"}})
+			p.AttachRadio("radio", func(func([]music.Track)) {})
+			changed := 0
+			p.Changed = func() { changed++ }
+			switch action {
+			case "enqueue":
+				if n := p.Enqueue([]music.Track{{Source: "s", ID: "a"}}); n != 0 {
+					t.Fatalf("added %d duplicate tracks", n)
+				}
+			case "next":
+				if n := p.PlayNext([]music.Track{{Source: "s", ID: "a"}}); n != 0 {
+					t.Fatalf("moved %d duplicate tracks", n)
+				}
+			}
+			session, ok := p.Session()
+			if changed != 1 || !ok || session.Radio != "" || p.Playing() {
+				t.Fatalf("changed=%d session=%+v playing=%v", changed, session, p.Playing())
+			}
+		})
+	}
+}
+
+// Every real queue edit ends radio continuation while preserving the current song.
+func TestQueueEditsEndRadio(t *testing.T) {
+	for _, action := range []string{"enqueue", "next", "remove", "move", "clear"} {
+		t.Run(action, func(t *testing.T) {
+			p := &Player{at: -1}
+			p.Cue([]music.Track{{Source: "s", ID: "a"}, {Source: "s", ID: "b"}, {Source: "s", ID: "c"}})
+			p.AttachRadio("radio", func(func([]music.Track)) {})
+			before := p.Current().ID
+			switch action {
+			case "enqueue":
+				p.Enqueue([]music.Track{{Source: "s", ID: "d"}})
+			case "next":
+				p.PlayNext([]music.Track{{Source: "s", ID: "c"}})
+			case "remove":
+				p.RemoveFromQueue(1)
+			case "move":
+				p.MoveInQueue(1, 2)
+			case "clear":
+				p.ClearUpcoming()
+			}
+			if p.Radio() != "" || p.Current() == nil || p.Current().ID != before {
+				t.Fatalf("radio=%q current=%v, want no radio and track %s", p.Radio(), p.Current(), before)
+			}
+		})
 	}
 }
 

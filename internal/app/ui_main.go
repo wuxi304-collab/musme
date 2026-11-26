@@ -83,6 +83,8 @@ func (a *app) view(c *ui.Context) {
 	a.installDialog(c, a.pal)
 	a.playlistNameDialog(c)
 	a.deletePlaylistDialog(c)
+	a.queueDrawerView(c)
+	a.lensView(c)
 	if a.toast != "" {
 		c.Toast(a.toast)
 		a.toast = ""
@@ -102,6 +104,7 @@ func (a *app) shortcuts(c *ui.Context) {
 		a.nowPlaying = false
 		a.searchBox.Focus(c)
 	})
+	c.OnShortcut(ui.Cmd, ui.KeyK, a.openLens)
 	if a.nowPlaying {
 		c.OnShortcut(0, ui.KeyEscape, func() { a.nowPlaying = false })
 		// ⌘ and a number choose Now Playing's tab of that place.
@@ -191,6 +194,8 @@ func (a *app) load(r route) {
 		if r.id == communityTab {
 			a.loadCommunity()
 		}
+	case pageVault:
+		a.loadVault()
 	}
 }
 
@@ -480,6 +485,8 @@ func (a *app) content(c *ui.Context) {
 		a.sectionPage(c)
 	case pagePlugins:
 		a.pluginsPage(c)
+	case pageVault:
+		a.vaultPage(c)
 	}
 }
 
@@ -674,6 +681,7 @@ var builtinPages = map[string]struct {
 	"savedAlbums": {pageSavedAlbums, "savedAlbums", "Saved Albums", func() *ui.SVG { return iconAlbum }},
 	"stations":    {pageStations, "stations", "Radio", func() *ui.SVG { return iconRadio }},
 	"shows":       {pageShows, "shows", "Podcasts", func() *ui.SVG { return iconPodcast }},
+	"vault":       {pageVault, "", "Vault", func() *ui.SVG { return iconDatabase }},
 }
 
 // sidebarItems is what the source's Navigation says the sidebar has, or else an
@@ -705,6 +713,13 @@ func (a *app) sidebarItems() []sidebarItem {
 			item.icon = navIcon(n.Icon)
 		}
 		items = append(items, item)
+	}
+	hasVault := false
+	for _, n := range nav {
+		hasVault = hasVault || n.Builtin == "vault"
+	}
+	if !hasVault {
+		items = append(items, sidebarItem{iconDatabase, T("Vault"), route{page: pageVault}})
 	}
 	return items
 }

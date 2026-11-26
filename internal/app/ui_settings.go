@@ -572,7 +572,12 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 		files, lyrics, report := a.libraryAuditSummary()
 		row(T("Library Files"), files, func() {})
 		row(T("Lyrics Status"), lyrics, func() {})
-		row(T("ReplayGain Tags"), T("Measured for every track; audio samples were not changed."), func() {})
+		row(T("ReplayGain Tags"), T("Read from indexed tags; Vault does not analyze or rewrite audio."), func() {})
+		row(T("Vault"), T("Read-only library workspace"), func() {
+			if ui.Button(c.Key("open-vault"), T("Open")).Clicked() {
+				a.open(route{page: pageVault})
+			}
+		})
 		row(T("Open Audit Report"), report, func() {
 			if ui.Button(c.Key("open-audit-report"), T("Open")).Clicked() {
 				_ = mygo.Shell.OpenPath(report)

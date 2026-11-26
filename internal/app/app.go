@@ -35,6 +35,7 @@ const (
 	pageBrowse
 	pageSection
 	pagePlugins // the plugins others made, of no source
+	pageVault   // the read-only workspace of the built-in local library
 )
 
 type route struct {
@@ -121,6 +122,8 @@ type app struct {
 	settingsUnderTop  bool // the settings' page has scrolled under its top edge
 
 	suggestions suggestState // what the search field's query may be after
+	lens        lensState
+	vault       vaultState
 
 	nowPlaying  bool
 	npOpen      bool    // Now Playing as it last showed: open or not
@@ -139,6 +142,9 @@ type app struct {
 	lyricDraft  lyricDraftState
 	queueList   ui.ListState
 	queueAt     int // the row of the queue pane last scrolled to, -1 while it is hidden
+	queueOpen   bool
+	queueDrawer ui.ListState
+	queueShown  int
 	comments    commentState
 	tabCount    rollState // the count on the comments' tab, as it rolls
 
@@ -395,7 +401,11 @@ func Run() error {
 		// does.
 		a.syncDock()
 		a.win.OnShow(a.syncDock)
-		a.win.OnHide(a.syncDock)
+		a.win.OnHide(func() {
+			a.closeLens()
+			a.queueOpen = false
+			a.syncDock()
+		})
 		// Hidden, it draws nothing for a while: what the heap took for
 		// the pages it showed goes back to the system, which Go would
 		// keep for minutes.
@@ -430,6 +440,9 @@ func Run() error {
 	})
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		a.quitting = true
+		a.closeLens()
+		a.cancelVault()
+		a.queueOpen = false
 		a.settings.Volume = a.volume
 		a.settings.save()
 		a.saveSession()

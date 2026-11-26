@@ -1,6 +1,6 @@
 # musme Design & Experience — Motion Profile
 
-**Status:** D3 implemented and headless-tested; native DPI/GPU/audible acceptance remains D5.
+**Status:** D1–D4 implemented and headless-tested; native DPI/GPU/audible acceptance remains D5.
 
 ## 1. Timing tokens
 
@@ -23,6 +23,7 @@ When reduced motion is active:
 - Fog does not move or request decorative frames.
 - Progress smoke and stage sparks are not drawn.
 - Cover-to-stage morphs use the direct/reduced path.
+- The D4 queue drawer uses its direct native path without the 220 ms enter/exit transition.
 - The stage does not schedule repeated spring, glow, drift or spark frames.
 - Playback, seeking, lyric-clock offset, text edits and transport remain operational.
 
@@ -52,4 +53,8 @@ The lyrics pane asks for a frame when the next timed line begins. The stage uses
 | MyGo vet | PASS | `go tool mygo vet .` |
 | Windows development build | PASS — `1.0.3-dev` | SHA-256 `252c6d21952485e409abab3aa383afd7dedc23864dcdb66eea11d794d379e333` |
 
-Native GPU work, display scaling, hot-plug behavior, audible playback and real-library performance are **NOT_TESTED** by this profile. The screenshots use deterministic headless MyGo Tester output and synthetic data; they are not native Windows DPI captures.
+## 5. D4 overlay verification
+
+The queue drawer uses the same 220 ms native enter/exit transition in normal motion and bypasses it when `reducedMotion` is true. Its open/close, Escape/backdrop, focus restoration and compact-control tests pass with `-count=5`; `TestQueueDrawerRestoresFocus` advances beyond the transition before checking restored focus. Lens has no decorative transition and cancels pending search work on every close path.
+
+Native frame timing for the drawer, GPU work, display scaling, hot-plug behavior, audible playback and real-library performance are **NOT_TESTED** by this profile. The screenshots use deterministic headless MyGo Tester output and synthetic data; they are not native Windows DPI captures.

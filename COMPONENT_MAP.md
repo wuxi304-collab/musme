@@ -1,6 +1,6 @@
 # musme Design & Experience — Component Map
 
-**Status:** D0 audit and D1–D3 implementation recorded; D4–D5 remain pending.
+**Status:** D0 audit and D1–D4 implementation recorded; D5 remains pending.
 
 ## 1. Root and identity
 
@@ -42,21 +42,23 @@
 | Lyrics tools / draft | `internal/app/ui_lyrictools.go` | D3 session-only edit, undo, preview, audition, apply and discard; no file/tag writer |
 | Lab preview | `internal/app/ui_lab.go`; `ui_settings.go` | D3 synthetic Demo preview, responsive preview-first layout below 820 px, scoped reset |
 | Motion policy | `internal/app/ui_kit.go`; `MOTION_PROFILE.md` | OS Reduce Motion or Energy Saver stops fog, smoke, sparks and cover morphs |
-| Queue | `internal/app/ui_nowplaying.go` | D4 actions must call real player APIs or remain unavailable |
+| Queue drawer | `internal/app/ui_queue.go`; `internal/player/player.go` | D4 native modal, per-build queue snapshot, stable song focus, real jump/play-next/remove/move/clear actions, preserved Previous history, stable-ID deduplication and current-track protection |
 | Quality badge | `internal/app/ui_nowplaying.go:547–553` | D2 removes extension-based lossless inference |
 
-## 4. Planned product surfaces
+## 5. D4 product surfaces
 
 | Surface | Source of truth | Stage |
 |---|---|---|
 | Listening Home | `internal/app/ui_pages.go:77`; `library.recent`, source `home`, current player queue | D2 implemented: real continue state, shortcuts, local index strip and horizontal shelves |
 | Signal inspector | `internal/app/ui_signal.go:38`, `:168`; `player.Metrics`, actual output enumeration | D2 implemented: known fields only, local/remote separation and real Settings route |
-| Vault | Existing local index/audit readers; read-only | D4 |
-| Lens | Existing search model and routes; local actions only | D4 |
+| Vault | `internal/local/vault.go`; immutable local catalog, live `os.Stat`, existing lyrics reader | D4 implemented: measured/unknown metrics, filters, evidence, progress/cancel/retry, read-only impact preview and JSON export |
+| Lens | `internal/app/ui_lens.go`; active source Search, existing routes and player APIs | D4 implemented: app-scoped Ctrl/Cmd+K, debounced search, stale-result rejection, real commands and track context actions |
+| Queue drawer | `internal/app/ui_queue.go`; `player.Player` queue/order/current state | D4 implemented: native modal, stable per-build keys and focus, real queue actions, current-row protection, Previous-history preservation and stable-ID deduplication |
+| Context menus | `internal/app/ui_songmenu.go`, `ui_queue.go`, `ui_lens.go` | D4 reuses real play, queue and route actions; unavailable capabilities stay absent |
 | Lab preview | Persisted experimental settings and actual visual components | D3 implemented: synthetic Demo state only; preview-first compact layout |
 | Motion policy | `DESIGN_SYSTEM.md` §8 and native preferences | D3 implemented; documented in `MOTION_PROFILE.md`, runtime DPI/performance acceptance remains D5 |
 
-## 5. Screenshot mapping
+## 6. Screenshot mapping
 
 | Screenshot | Native surface | Baseline interpretation |
 |---|---|---|
@@ -70,7 +72,10 @@
 | `design-evidence/d3/d3-lab-{light,dark}.png` | Lab at 1000×800 logical px | D3 Demo preview and persisted visual controls |
 | `design-evidence/d3/d3-lab-narrow-{light,dark}.png` | Lab at 640×800 logical px | D3 preview and reset remain in the first screen; controls continue below |
 | `design-evidence/d3/d3-lyric-draft.png` | Session-only draft dialog | D3 difference preview and explicit in-memory apply/discard actions |
+| `design-evidence/d4/d4-vault-{light,dark,narrow-light,narrow-dark}.png` | Vault metrics, filters, track list and evidence | D4 1440×900 and 760×800 logical px; deterministic indexed fixture |
+| `design-evidence/d4/d4-lens-{light,dark,narrow-light,narrow-dark}.png` | Lens command panel | D4 real command model filtered by Queue; no synthetic source result |
+| `design-evidence/d4/d4-queue-{light,dark,narrow-light,narrow-dark}.png` | Native queue drawer | D4 shared player queue with generated covers; current/future rows remain distinct |
 
-## 6. Implementation boundaries
+## 7. Implementation boundaries
 
 D1–D5 modify existing files first. No Electron/WebView runtime, replacement playback engine, second lyrics parser, resident LLM, new font dependency or replacement app icon is introduced. Security and consistency mechanisms remain enforced and read-only in product surfaces.

@@ -348,7 +348,7 @@ func (a *app) moveTrack(lib *library, pid string, tr *music.Track, by int) {
 // listed in, if set.
 func (a *app) playlistItems(m *ui.Menu, tr *music.Track, pid string) {
 	lib := a.trackLib(tr)
-	if lib.signedOut() || !lib.can("addToPlaylist") && pid == "" {
+	if lib == nil || lib.signedOut() || !lib.can("addToPlaylist") && pid == "" {
 		return
 	}
 	mine := lib.playlists[pid]

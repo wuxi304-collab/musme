@@ -106,8 +106,11 @@ Required controls never disappear merely because the window is narrow. Secondary
 | PlayerBar | shared transport state; seek preview is separate from committed seek |
 | SignalInspector | source and measured signal fields only; unknown fields stay unknown |
 | LyricsStage | current line follows the player clock; seek only on valid timestamps |
-| VaultStrip | collapsible real audit summary; metric opens a filtered audit view |
-| CommandPalette | local results, keyboard navigation, cancellation of stale searches |
+| VaultStrip | collapsible real audit summary; metric opens the Vault workspace |
+| VaultWorkspace | read-only indexed evidence; measured zero differs from not scanned; unscanned metrics do not filter; incomplete duplicate identity and lyric read errors stay explicit; progress, cancel, retry and export are real |
+| CommandPalette | local results, keyboard navigation, debounce and rejection of stale replies; Escape/backdrop cancel pending work; running source calls are not claimed cancellable |
+| QueueDrawer | native modal over one shared queue; per-build snapshot and stable song focus; current row protected; clear preserves Previous history; edits preserve playback and use stable IDs |
+| TrackContextMenu | capability-gated real play, queue and route actions; unavailable sources do not expose dead links |
 | LabPreview | real persisted settings; synthetic visuals are visibly marked Demo |
 
 Components reuse MyGo widgets and base widgets where possible so keyboard, focus, disabled and accessibility behavior remain native.
