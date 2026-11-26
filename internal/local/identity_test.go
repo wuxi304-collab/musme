@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -108,6 +109,67 @@ func TestIDSurvivesMetadataChange(t *testing.T) {
 	}
 	if on, _ := s.IsLiked([]string{before.ID}); !on[before.ID] {
 		t.Error("the like did not survive the retag")
+	}
+}
+
+// Replacing embedded art and embedded lyrics leaves the logical track, its
+// like, its playlist place and its history alone, while the words themselves
+// are read from the new file.
+func TestIDAndAssociationsSurviveEmbeddedCoverAndLyricChange(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "song.mp3")
+	write(t, path, mp3With(t,
+		[2]string{"TIT2", "Song"},
+		[2]string{"TPE1", "Art"},
+		[2]string{"USLT", "[00:01.00]old words"},
+		[2]string{"APIC", "cover-one"},
+	))
+	s := scanned(t, dir)
+	before := songNamed(t, s, "Song")
+	if err := s.Like(before.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	s.Played(before)
+	list, err := s.CreatePlaylist("P")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddToPlaylist(list.ID, []string{before.ID}); err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, path, mp3With(t,
+		[2]string{"TIT2", "Song"},
+		[2]string{"TPE1", "Art"},
+		[2]string{"USLT", "[00:01.00]new words"},
+		[2]string{"APIC", "cover-two"},
+	))
+	rescan(t, s)
+
+	after := songNamed(t, s, "Song")
+	if after.ID != before.ID {
+		t.Errorf("cover and lyric change: ID went from %q to %q", before.ID, after.ID)
+	}
+	if on, _ := s.IsLiked([]string{before.ID}); !on[before.ID] {
+		t.Error("the like did not survive the embedded art and lyric change")
+	}
+	p, err := s.Playlist(list.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(p.Tracks); !slices.Equal(got, []string{before.ID}) {
+		t.Errorf("playlist: %q", got)
+	}
+	recent, _ := s.Recent()
+	if len(recent) == 0 || recent[0].ID != before.ID {
+		t.Errorf("history: %+v", recent)
+	}
+	lyrics, err := s.Lyrics(after.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(lyrics.LRC, "new words") || strings.Contains(lyrics.LRC, "old words") {
+		t.Errorf("lyrics after rewrite: %q", lyrics.LRC)
 	}
 }
 

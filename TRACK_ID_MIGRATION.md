@@ -240,3 +240,25 @@ opens the library again and gets the same IDs back.
   `RecordingID` is exactly the merge this design refuses to do.
 * **`legacyId` is written once and kept.** It is small, and it is the only record
   of what the ID was before, so it is not pruned.
+
+## 10. R0专项回归 (2026-11-26)
+
+`internal/local/identity_test.go` now also checks the two embedded changes
+explicitly: `TestIDAndAssociationsSurviveEmbeddedCoverAndLyricChange` rewrites
+`APIC` and `USLT` in a temporary MP3, rescans, and asserts that the ID, like,
+playlist position and history stay the same while the lyrics read from the new
+tag. The original six scenarios and the three changed contracts were rerun with
+`-count=5`: `ok musme/internal/local 1.525s`, no retries.
+
+Session association was checked separately with
+`go test ./internal/player -run TestPlaybackSessionRestore -count=5`: `ok
+2.137s`. A restored session still loads at the saved position of the same
+logical track; the app-level session path had already named IDs, not paths.
+
+On the real version 2 index, in a temporary data directory, R0 repeated the
+migration: `300 tracks kept the IDs they had`, `ok 0.59s`. The real library was
+only read: `300 tracks`, `.mp3 50 / .flac 231 / .m4a 19`, and the scan reported
+`828 files unchanged`. The earlier 827 count is investigated in
+`FILE_INTEGRITY_DIFF.md`; the difference is not silently treated as the same
+baseline. No file in `C:\Users\wuxi3\Desktop\music` was renamed, moved,
+re-encoded or retagged by any of these tests.
