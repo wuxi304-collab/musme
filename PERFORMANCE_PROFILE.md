@@ -202,3 +202,54 @@ Considered and rejected:
 | Synthetic large-library index | PASS | 10,000 tracks open in 34 ms |
 | Bottleneck found requiring a change | None | Go-side work absent from the profile's top 20 |
 | GPU utilisation | NOT_TESTED | no GPU counter was sampled; frame log only |
+
+## 11. D5 same-machine comparison
+
+D5 kept the historical diagnosis above and added a baseline/current comparison on one Windows host at 125% scaling, normal 60 Hz cap, isolated profiles and the real 828-file library. The source library was never used as a write target.
+
+```text
+baseline  29,762,560 bytes  SHA-256 a4db228860aa509c925b17c7babe3166f35d88f1abdcc3c047f271e28f1a0382
+current   30,115,328 bytes  SHA-256 66e16463e8d0a3ea0bbc8fe65e49895f412fb2abc83eb01d03fbd3122b11d8ac
+library   828 files / 8,909,986,330 bytes
+```
+
+The performance script pins both sizes and hashes, so it refuses to attribute a different binary to this run. Cold starts use a fresh profile; warm, idle and playback reuse that build's index. psutil samples every 0.25 s after a 20 ms-polled visible top-level window. Every frame log is parsed, including repaint records; active p95 excludes the first two unique frame numbers. Idle uses the actual all-frame count in the final ten seconds, not the absence of slow-frame records.
+
+| Scenario | First visible ms B/C | CPU after visible s B/C | Private peak MiB B/C | Active p95 ms B/C | Playback position advance s B/C | Underruns B/C |
+|---|---:|---:|---:|---:|---:|---:|
+| Cold | 378.3 / 222.3 | 1.72 / 1.66 | 364.61 / 347.73 | 3.30 / 2.10 | NOT_TESTED | NOT_TESTED |
+| Warm | 196.6 / 196.3 | 0.84 / 1.00 | 368.36 / 327.77 | 1.60 / 1.80 | NOT_TESTED | NOT_TESTED |
+| Idle | 175.1 / 174.9 | 0.89 / 0.94 | 354.20 / 343.46 | 2.10 / 2.00 | NOT_TESTED | NOT_TESTED |
+| Playback | 199.3 / 175.0 | 3.05 / 2.55 | 382.75 / 362.44 | 1.50 / 1.30 | 92.01 / 92.00 | 0 / 0 |
+
+Playback used `MM_PLAY=3` and `MM_METRICS`: 93 samples per build, device open in 93/93, decoder peak 0.8571, heap peak 152.47 / 132.22 MiB and goroutine peak 7 / 7. Post-startup p95 was 1.10 / 1.10 ms. The criterion is active p95 ≤16.7 ms; playback maxima of 18.20 / 18.40 ms are reported rather than hidden. Cold/warm/idle rendered zero frames in their final ten seconds. Playback's 20 frames / 2 fps in its final ten seconds is intentional active rendering and idle is NOT_TESTED there.
+
+A separate Stage comparison opened Now Playing immediately on native window readiness. It copied one real MP3 into a temporary library and placed a labeled 180-line synthetic LRC beside the copy. After the opening transition, baseline/current sampled 7,212 / 7,104 frames with p95 1.1 / 1.1 ms, max 8.6 / 7.9 ms, 43/43 device-open samples and zero underruns. A current run that never opened Stage was rejected despite the sampler's count gate passing; visual/accessibility confirmation is required before accepting this scenario.
+
+The final before/after real-library comparison is PASS: identical file set, hashes, sizes and nanosecond mtimes across all 828 entries. File-set SHA-256 is `85a32e11c04d3f89990af44d2e671cb2618753fc64b57c3911733f1ba318ec30`; content SHA-256 is `7c0eb36c1a4dd5dc4aacdf869eee3bdbdd08d798586bde2e3ac62c4ac950af1f` before and after.
+
+### D5 verdicts
+
+| Item | Verdict | Evidence |
+|---|---|---|
+| Cold/warm/idle/playback process and frame comparison | PASS | Eight raw experiment directories; independent recomputation in `design-evidence/d5/verification.txt` |
+| Active 60 Hz p95 ≤16.7 ms | PASS | Worst measured scenario p95 3.30 ms; Stage p95 1.1 ms |
+| No sustained settled idle rendering | PASS | Cold/warm/idle final 10 s: 0 frames |
+| Normal playback adds no underrun | PASS | 0 in 93/93 samples for each build; Stage also 0 |
+| Real library unchanged | PASS | 828 entries, bytes/hashes/sizes/mtimes identical |
+| Native 125% DPI Stage | PASS | 120 DPI window, screenshot/accessibility inspection and raw metrics |
+| GPU utilization | NOT_TESTED | No GPU counter collected |
+| Audible playback | NOT_TESTED | Device-open, decoder peak and position prove the chain, not a listener |
+| 150% / 200% DPI | NOT_TESTED | Host is 125%; scaling was not changed |
+| Hot-plug / output switching | NOT_TESTED | No second render endpoint |
+| Hidden/minimized frame behavior | NOT_TESTED | Not exercised in this suite |
+
+### Reproduce
+
+```sh
+python scripts/design-d5-performance.py --output .tmp/d5/performance --library C:/Users/wuxi3/Desktop/music
+python scripts/design-d5-library-manifest.py compare --before <run>/library/before.json --after <run>/library/after.json --output <run>/library/comparison.json
+python scripts/design-d5-stage-performance.py --baseline <baseline>/musme.exe --current <current>/musme.exe --variant current --source "C:/Users/wuxi3/Desktop/music/Falkenstein - Die alte Norne.mp3"
+```
+
+The Stage command prints `READY`; open Now Playing with Ctrl+L immediately, confirm the stage and changing lyric in the native window, then retain only runs whose visual state and raw metrics both pass. Stage data is supplemental and does not replace the eight-scenario suite.

@@ -1,9 +1,9 @@
 # musme Design & Experience — Design System
 
-**Status:** D0 baseline / implementation in progress  
-**Branch:** `musme/design-experience`  
-**UI runtime:** MyGo `v0.9.0`, native `ui` package, Windows/amd64, no cgo  
-**Design reference:** `musme_design_experience_kit/musme_design_kit`
+- **Status:** D0–D5 implementation and measured validation recorded; explicit hardware/platform limits remain in `DESIGN_ACCEPTANCE.md`
+- **Branch:** `musme/design-experience`
+- **UI runtime:** MyGo `v0.9.0`, native `ui` package, Windows/amd64, no cgo
+- **Design reference:** `musme_design_experience_kit/musme_design_kit`
 
 This document defines the visual and interaction contract for the native app. It does not claim that every capability is implemented; current capability and verification status belongs in `FEATURE_MATRIX.md` and `DESIGN_ACCEPTANCE.md`.
 
@@ -53,7 +53,8 @@ Use the system UI font through MyGo. Do not bundle fonts.
 | section | 20 | 600 | 1.35 | content section |
 | body | 14 | 400 | 1.5 | controls and primary copy |
 | caption | 12 | 400 | 1.5 | metadata and secondary copy |
-| lyrics | 36 | 600 | 1.4 | current lyric line; surrounding lines step down |
+| lyrics | 30 default (22–44) | 800 | 1.25 | timed lyric lines share the reading size; quiet lines fade |
+| lyric translation | 17 | 600 | native | translation beneath the original |
 
 Windows preference order: `Segoe UI Variable`, `Segoe UI`, `Microsoft YaHei UI`, then the platform sans-serif fallback. MyGo's text scale preference is applied on top of the base size. Text must truncate with an accessible full value rather than force the window wider.
 

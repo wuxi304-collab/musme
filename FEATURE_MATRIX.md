@@ -1,6 +1,6 @@
 # musme Design & Experience — Feature Matrix
 
-**Status:** D0 capability inventory with D1–D4 implementation evidence. Design-iteration work is not marked complete until its code and runtime checks pass.
+**Status:** D0 capability inventory with D1–D5 implementation evidence. Measured design checks pass; native DPI/audio/hardware limits are explicit in `DESIGN_ACCEPTANCE.md`.
 
 ## 1. Reading the matrix
 
@@ -17,7 +17,7 @@
 | Output device selection | Yes | `RELEASE_ACCEPTANCE.md` §4: enumeration, pinning and persistence PASS | D2 Signal opens Settings → Playback; real click-route test PASS | Users cannot choose a real endpoint |
 | Hot-plug recovery | No | §4: NOT_TESTED, one render endpoint | Keep error/fallback truthful | Must remain NOT_TESTED; do not claim support |
 | WASAPI exclusive / bit-perfect | No | §4: not attempted | Hide or mark unsupported | Never label shared mode as bit-perfect |
-| Progress seek | Yes | §2: seek test PASS | Click/drag/keyboard with preview/commit separation | Core player interaction is incomplete |
+| Progress seek | Yes | §2 seek test plus D5 click/keyboard regressions `-count=5` | Click/drag/keyboard with preview/commit separation | Core player interaction is incomplete |
 | Queue and transport | Yes | Existing native player bar; D4 drawer/action/focus/history tests `-count=5` | One shared model across bar/stage/drawer; stable row identity, preserved Previous history, current-audio protection and radio termination on every real edit | UI can show contradictory playback state, focus the wrong song or restart the current song |
 | Favorites and playlists | Yes | §3: stable ID behavior PASS; D2 recent-card actions PASS | Real actions on home, rows and stage | Home actions become decorative |
 | Real cover artwork | Yes | Existing artwork cache and source data | Track/album art or original placeholder | Do not use concept-image covers |
@@ -32,7 +32,7 @@
 | DSP / resampling | Yes when known | DSP/PEQ not implemented; endpoint format is measured | D2 marks DSP/PEQ Not implemented and reports endpoint conversion, not app-side resampling | Mark not implemented/unknown |
 | Output API / negotiated format | Yes | §4: WASAPI mix format measured | D2 shows actual API and negotiated format only after local decoding | Do not copy values from concept art |
 | Device name | Yes | §4: real endpoint enumeration | D2 inspector plus Output Settings route to existing picker | Show Unknown until measured; never claim exclusive/bit-perfect |
-| Quality detail surface | Yes | D2 native Signal popover; logic and visible-geometry tests PASS | Source-declared quality plus measured playback fields | No fake quality badge; native DPI/audible checks remain D5 |
+| Quality detail surface | Yes | D2 native Signal popover; logic and visible-geometry tests PASS | Source-declared quality plus measured playback fields; D5 real-audio chain PASS | No fake quality badge; audible/native multi-DPI checks remain NOT_TESTED |
 
 ## 4. Lyrics
 
@@ -40,7 +40,7 @@
 |---|---|---|---|---|
 | QRC / Folia / enhanced LRC / TTML | Yes | `RELEASE_ACCEPTANCE.md` §1.4 and lyric tests | Reuse existing parsers | Do not build a second parser |
 | Bilingual lyrics | Yes | Existing parser tests | Original/translation toggle | Mark unavailable if source lacks translation |
-| Timed seek | Yes | Existing player clock and parser | Click valid timestamp, immediate relocation | Untimed text must not seek |
+| Timed seek | Yes | D5 real lyric click seeks timestamp plus offset and relocates the row, `-count=5` | Click valid timestamp, immediate relocation | Untimed text must not seek |
 | Per-word timing | Optional | D3 parser support exists for supported sources | D3 uses only real word timestamps | Fall back to per-line; never synthesize timing |
 | Offset | Yes | Existing lyric offset capability | D3 persists app-level offset and applies it to pane/stage lyric clocks | Do not modify music files without authorization |
 | Sidecar/tag editing | Optional | No writer is implemented in this iteration | Remain unavailable; draft explicitly says memory only | Do not simulate a file write or modify real music files |
@@ -77,7 +77,7 @@
 | Capability | Must? | Current evidence | Design-iteration target | Skip consequence |
 |---|---|---|---|---|
 | Hover/selection micro-interaction | Yes | MyGo animation API available | 120/160 ms, reduced-motion aware | Immediate state change is acceptable fallback |
-| Drawer transition | Yes | D4 queue drawer uses the native 220 ms enter/exit transition and direct reduced-motion path; native frame timing NOT_TESTED | 220 ms, reversible, stop when settled | Direct display under reduced motion |
+| Drawer transition | Yes | D4 queue drawer uses the native 220 ms enter/exit transition and direct reduced-motion path; D5 Stage active-frame p95 1.1 ms | 220 ms, reversible, stop when settled | Direct display under reduced motion |
 | Cover-to-stage | Yes | Existing playback stage | 320 ms reversible transition | No positional animation under reduced motion |
 | Real audio-reactive visual | Optional | No safe UI sampling point confirmed | Only real PCM, bounded and off audio thread | Static progress plus “not implemented” |
 | Smoke progress / smoke background | Optional | Existing three Lab toggles | Preserve persisted compatibility, default off | Do not silently remove user settings |

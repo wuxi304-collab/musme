@@ -1,6 +1,6 @@
 # musme Design & Experience — Motion Profile
 
-**Status:** D1–D4 implemented and headless-tested; native DPI/GPU/audible acceptance remains D5.
+**Status:** D1–D5 implemented. Headless geometry, interaction and measured native 125% Stage checks pass; GPU, audible playback, 150/200% DPI and hot-plug remain NOT_TESTED.
 
 ## 1. Timing tokens
 
@@ -57,4 +57,15 @@ The lyrics pane asks for a frame when the next timed line begins. The stage uses
 
 The queue drawer uses the same 220 ms native enter/exit transition in normal motion and bypasses it when `reducedMotion` is true. Its open/close, Escape/backdrop, focus restoration and compact-control tests pass with `-count=5`; `TestQueueDrawerRestoresFocus` advances beyond the transition before checking restored focus. Lens has no decorative transition and cancels pending search work on every close path.
 
-Native frame timing for the drawer, GPU work, display scaling, hot-plug behavior, audible playback and real-library performance are **NOT_TESTED** by this profile. The screenshots use deterministic headless MyGo Tester output and synthetic data; they are not native Windows DPI captures.
+## 6. D5 native Stage verification
+
+The Stage was opened with Ctrl+L immediately when each native window appeared. Sampling began after the opening transition, with the normal 60 Hz cap, one copied real song and a clearly identified temporary synthetic timed LRC.
+
+| Build | Window | Sampled frames | p50 | p95 | Max | Playback |
+|---|---|---:|---:|---:|---:|---|
+| Baseline | 1180×780 physical / 944×624 logical, 120 DPI | 7,212 | 0.5 ms | 1.1 ms | 8.6 ms | 43/43 device-open, 0 underruns |
+| Current | 1180×780 physical / 944×624 logical, 120 DPI | 7,104 | 0.5 ms | 1.1 ms | 7.9 ms | 43/43 device-open, 0 underruns |
+
+The current native screenshot and accessibility tree showed the real track, active transport, Stage controls and a changing synthetic lyric line. An earlier current run that did not open Stage was retained as rejected evidence and is not counted. Raw verification is in `design-evidence/d5/verification.txt`.
+
+Native GPU work, audible playback, display scaling beyond 125%, hot-plug behavior and hidden-window motion remain **NOT_TESTED**. The 48-image D5 matrix is deterministic headless MyGo Tester output at logical sizes, not a native Windows DPI matrix.

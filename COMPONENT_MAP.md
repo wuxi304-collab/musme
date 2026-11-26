@@ -1,6 +1,6 @@
 # musme Design & Experience — Component Map
 
-**Status:** D0 audit and D1–D4 implementation recorded; D5 remains pending.
+**Status:** D0 audit and D1–D5 implementation/evidence recorded; unmeasured platform gates remain explicit in `DESIGN_ACCEPTANCE.md`.
 
 ## 1. Root and identity
 
@@ -45,7 +45,7 @@
 | Queue drawer | `internal/app/ui_queue.go`; `internal/player/player.go` | D4 native modal, per-build queue snapshot, stable song focus, real jump/play-next/remove/move/clear actions, preserved Previous history, stable-ID deduplication and current-track protection |
 | Quality badge | `internal/app/ui_nowplaying.go:547–553` | D2 removes extension-based lossless inference |
 
-## 5. D4 product surfaces
+## 4. D4 product surfaces
 
 | Surface | Source of truth | Stage |
 |---|---|---|
@@ -56,9 +56,9 @@
 | Queue drawer | `internal/app/ui_queue.go`; `player.Player` queue/order/current state | D4 implemented: native modal, stable per-build keys and focus, real queue actions, current-row protection, Previous-history preservation and stable-ID deduplication |
 | Context menus | `internal/app/ui_songmenu.go`, `ui_queue.go`, `ui_lens.go` | D4 reuses real play, queue and route actions; unavailable capabilities stay absent |
 | Lab preview | Persisted experimental settings and actual visual components | D3 implemented: synthetic Demo state only; preview-first compact layout |
-| Motion policy | `DESIGN_SYSTEM.md` §8 and native preferences | D3 implemented; documented in `MOTION_PROFILE.md`, runtime DPI/performance acceptance remains D5 |
+| Motion policy | `DESIGN_SYSTEM.md` §8 and native preferences | D3 implemented; documented in `MOTION_PROFILE.md`; D5 native 125% Stage p95 1.1 ms, GPU/audible/other DPI NOT_TESTED |
 
-## 6. Screenshot mapping
+## 5. Screenshot mapping
 
 | Screenshot | Native surface | Baseline interpretation |
 |---|---|---|
@@ -75,7 +75,20 @@
 | `design-evidence/d4/d4-vault-{light,dark,narrow-light,narrow-dark}.png` | Vault metrics, filters, track list and evidence | D4 1440×900 and 760×800 logical px; deterministic indexed fixture |
 | `design-evidence/d4/d4-lens-{light,dark,narrow-light,narrow-dark}.png` | Lens command panel | D4 real command model filtered by Queue; no synthetic source result |
 | `design-evidence/d4/d4-queue-{light,dark,narrow-light,narrow-dark}.png` | Native queue drawer | D4 shared player queue with generated covers; current/future rows remain distinct |
+| `design-evidence/d5/d5-{surface}-{light,dark}-{1280x800,1440x900,1920x1080}.png` | Home, song list, Stage, Signal, Vault, Lens and Lab | D5 deterministic logical-size matrix; Stage is fixed dark, so light/dark files are intentionally identical |
+| `design-evidence/d5/d5-home-empty-{light,dark}-{1280x800,1440x900,1920x1080}.png` | Empty Home | D5 real empty-library state and one add-folder action; six additional captures |
+| `design-evidence/d5/performance-*`, `stage-*-summary.json`, `library-*.json` | Runtime and integrity evidence | D5 same-machine comparison, controlled native Stage and read-only real-library manifests |
 
-## 7. Implementation boundaries
+## 6. Implementation boundaries
 
 D1–D5 modify existing files first. No Electron/WebView runtime, replacement playback engine, second lyrics parser, resident LLM, new font dependency or replacement app icon is introduced. Security and consistency mechanisms remain enforced and read-only in product surfaces.
+
+## 7. D5 validation harness
+
+| Evidence | Implementation |
+|---|---|
+| Progress click, keyboard bounds, lyric timestamp seek and settings round-trip | `internal/app/design_d5_interaction_test.go` |
+| Required surface/size/theme frames and geometry | `internal/app/design_d5_test.go`; `design-evidence/d5/` |
+| Same-machine cold/warm/idle/playback comparison | `scripts/design-d5-performance.py` |
+| Active Stage frame timing with real decoded audio and a temporary timed sidecar | `scripts/design-d5-stage-performance.py` |
+| Real-library SHA/size/mtime integrity | `scripts/design-d5-library-manifest.py` |

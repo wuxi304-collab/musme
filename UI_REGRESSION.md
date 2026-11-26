@@ -1,6 +1,6 @@
 # musme Design & Experience — UI Regression
 
-**Status:** D0 baseline captured; D1–D4 implementation checks are recorded. D5 native/runtime acceptance remains pending.
+**Status:** D0–D5 implementation and evidence recorded. Design acceptance is **PARTIAL** only for the explicitly unmeasured hardware/platform gates; no measured regression failed.
 **Rule:** A green build or unit suite is not a visual acceptance result. Runtime claims below name the actual view, input and observed state.
 
 ## 1. Automated baseline
@@ -32,16 +32,18 @@ Each applicable row needs a screenshot and a written result. **NOT_TESTED** is a
 
 | Surface | Light | Dark | 1280×800 | 1440×900 | 1920×1080 | 125% DPI | 150% DPI |
 |---|---|---|---|---|---|---|---|
-| Home / empty | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED |
-| Home / populated | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED |
-| Song list | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED |
-| Playback stage | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED |
-| Signal inspector | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED |
-| Vault / audit | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED |
-| Command palette | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED |
-| Lab | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED | NOT_TESTED |
+| Home / empty | HEADLESS PASS | HEADLESS PASS | HEADLESS PASS | HEADLESS PASS | HEADLESS PASS | PARTIAL — native Stage/Home only | NOT_TESTED |
+| Home / populated | HEADLESS PASS | HEADLESS PASS | HEADLESS PASS | HEADLESS PASS | HEADLESS PASS | NOT_TESTED | NOT_TESTED |
+| Song list | HEADLESS PASS | HEADLESS PASS | HEADLESS PASS | HEADLESS PASS | HEADLESS PASS | NOT_TESTED | NOT_TESTED |
+| Playback stage | HEADLESS PASS | HEADLESS PASS | HEADLESS PASS | HEADLESS PASS | HEADLESS PASS | NATIVE PASS — real song + synthetic timed LRC; inspected | NOT_TESTED |
+| Signal inspector | HEADLESS PASS | HEADLESS PASS | HEADLESS PASS | HEADLESS PASS | HEADLESS PASS | NOT_TESTED | NOT_TESTED |
+| Vault / audit | HEADLESS PASS | HEADLESS PASS | HEADLESS PASS | HEADLESS PASS | HEADLESS PASS | NOT_TESTED | NOT_TESTED |
+| Command palette | HEADLESS PASS | HEADLESS PASS | HEADLESS PASS | HEADLESS PASS | HEADLESS PASS | NOT_TESTED | NOT_TESTED |
+| Lab | HEADLESS PASS | HEADLESS PASS | HEADLESS PASS | HEADLESS PASS | HEADLESS PASS | NOT_TESTED | NOT_TESTED |
 
-A 200% DPI run is required when the host can emulate it; otherwise record **NOT_TESTED** with the reason.
+`HEADLESS PASS` means a deterministic `ui.NewTester` capture at the stated logical size, with substantive anchors, nonzero bounds, opaque center pixels and no horizontal semantic overflow. It is not a native-DPI claim. D5 produced 48 unique PNGs and independently verified every manifest hash and dimension. Playback Stage is intentionally fixed dark, so its light/dark PNGs are byte-identical.
+
+A 200% DPI run is also **NOT_TESTED**. The host runs at 125%; no display-scaling change or second physical monitor was introduced. Native 125% evidence covers the Stage with real decoded audio and a temporary timed LRC, plus the earlier D1 Home/shell capture; it does not complete the remaining surface/DPI matrix.
 
 ## 4. Interaction regression
 
@@ -51,21 +53,21 @@ A 200% DPI run is required when the host can emulate it; otherwise record **NOT_
 | Empty library | Open home with no folders | One add/browse action; no invented counts | PARTIAL — baseline captured; D2 not-scanned/no-folder states covered |
 | Continue listening | Play a real track, return home | Real cover/title/progress; continue uses same queue | AUTOMATED PASS — real player track/position and Resume/Pause actions; audible/native NOT_TESTED |
 | Favorite | Click favorite on current track | Stable track ID stays liked after route change | AUTOMATED PASS — D2 recent card requests its stable ID; native NOT_TESTED |
-| Seek click | Click a point on player progress | Position commits near the clicked fraction | NOT_TESTED |
-| Seek drag/cancel | Drag preview, release outside/cancel | Preview may move; committed position does not | NOT_TESTED |
-| Keyboard seek | Focus progress, use arrows/Home/End | Position changes by the declared step/bounds | NOT_TESTED |
+| Seek click | Click a point on player progress | Position commits near the clicked fraction | AUTOMATED PASS — `TestD5ProgressClickCommits`, `-count=5`; native gesture NOT_TESTED |
+| Seek drag/cancel | Drag preview, release outside/cancel | Preview may move; committed position does not | AUTOMATED PASS — `TestScrubSeeksOnRelease`; native gesture NOT_TESTED |
+| Keyboard seek | Focus progress, use arrows/Home/End | Position changes by the declared step/bounds | AUTOMATED PASS — `TestD5ProgressKeyboardBounds`, `-count=5`; native keys NOT_TESTED |
 | Queue | Open drawer, jump, right-click, remove/move/clear | Shared current track; invalid current-row edits refused; duplicate enqueue suppressed | AUTOMATED PASS — open/close/focus/backdrop/jump/actions/removal rules, `-count=5`; native gesture NOT_TESTED |
 | Volume | Change volume independently | Volume changes without opening device/quality UI | AUTOMATED PASS — Signal/volume exclusivity preserves level; native gesture NOT_TESTED |
 | Signal truthfulness | Open quality with known and unknown fields | Known values shown; missing values read Unknown | AUTOMATED PASS — pre-decode, measured, remote and visible-field tests; native DPI/audio NOT_TESTED |
 | Output selection | Click Signal → Output Settings | Existing Settings → Playback endpoint selector opens | AUTOMATED PASS — real click sets playback settings route; native window NOT_TESTED |
-| Lyrics seek | Click a valid lyric timestamp | Player seeks and current line relocates immediately | NOT_TESTED |
+| Lyrics seek | Click a valid lyric timestamp | Player seeks and current line relocates immediately | AUTOMATED PASS — `TestD5LyricClickSeeksAndRelocates`, `-count=5`; native gesture NOT_TESTED |
 | Lyrics fallback | Edit a word-timed line | Edited line uses line timing; original word timings remain unchanged | AUTOMATED PASS — `TestLyricDraftClearsWordTiming`, `-count=5`; native NOT_TESTED |
 | Lyric draft | Edit, preview, audition, undo, apply and discard | Preview leaves player copy untouched; apply/discard remain in memory; audition seeks | AUTOMATED PASS — D3 draft/tools tests, `-count=5`; no file/tag writer |
 | Vault filter | Click metric/availability and search | Filtered list matches metric definition; selected evidence follows the row | AUTOMATED PASS — metric/search/availability/evidence tests, `-count=5`; native NOT_TESTED |
 | Vault audit | Run, cancel, retry; deliver obsolete completion | Progress visible; cancel stops loading; old completion cannot replace snapshot | AUTOMATED PASS — `TestVaultCancelAndRetry`, `TestVaultRejectsObsoleteAuditCompletion`, `-count=5` |
 | Vault export | Export selected JSON report | Stable keys and selected path only; no indexed music mutation | AUTOMATED PASS — `TestVaultExportReport`; local no-write manifest test PASS |
 | Command palette | Ctrl+K, type, arrows, Enter, Escape | Real local action runs; one debounce; stale replies rejected | AUTOMATED PASS — Lens command/search/stale/rebuild tests, `-count=5`; native focus restoration NOT_TESTED |
-| Lab persistence | Toggle, restart isolated app | Value persists and takes effect without touching audio files | NOT_TESTED |
+| Lab persistence | Toggle, save and reload settings | Value persists and takes effect without touching audio files | AUTOMATED PASS — `TestD5SettingsRoundTrip`, `-count=5`; native restart NOT_TESTED |
 | Lab rollback | Restore defaults | Only documented experimental settings reset | AUTOMATED PASS — volume/device/offset preserved, `-count=5`; restart persistence NOT_TESTED |
 | Compact width | Resize below 960 px | No page-level horizontal overflow; required controls remain | AUTOMATED PASS — 900×700 Home/Signal and 640×800 preview-first Lab; native resize NOT_TESTED |
 | Reduced motion | Enable OS reduce motion or Energy Saver | Nonessential stage movement and frame requests stop | AUTOMATED PASS — `TestReducedMotionStopsStageFrames`, `-count=5`; other native surfaces remain D5 |
@@ -85,15 +87,27 @@ For every changed surface, verify all of the following rather than judging the s
 
 ## 6. Performance regression
 
-| Scenario | Method | Baseline | Required |
-|---|---|---|---|
-| Idle home | Frame stats plus process CPU after settle | No frames over 8 ms after first frame in prior profile | No sustained idle frame loop |
-| Playback | Real WASAPI run with `MM_METRICS` | 0 underruns over prior 90 s run | No new underrun attributable to UI |
-| Animated drawer | `MYGO_FRAME_STATS=1` during open/close | No design-iteration baseline yet | Active frames bounded; stop after transition |
-| Hidden/minimized | Frame stats while hidden | Existing idle termination | No continuous UI animation frames |
-| Cover-heavy home | Load real library and scroll | Existing 64 MB artwork cap | No cap regression or unbounded growth |
+D5 compared baseline `a4db2288…f1a0382` with current `66e16463…11d8ac` on the same Windows host, native 60 Hz cap and isolated profiles. The real library supplied 828 files / 8,909,986,330 bytes. All values below were independently recomputed from raw frame, process and playback records.
 
-Target: active 60 Hz work p95 ≤16.7 ms on this machine, with startup frames reported separately. If GPU counters are unavailable, GPU utilization stays **NOT_TESTED**.
+| Scenario | First visible ms B/C | CPU after visible s B/C | Working-set peak MiB B/C | Active frame p95 ms B/C | Final 10s idle frames B/C | Playback |
+|---|---:|---:|---:|---:|---:|---|
+| Cold | 378.3 / 222.3 | 1.72 / 1.66 | 355.25 / 334.09 | 3.30 / 2.10 | 0 / 0 | NOT_TESTED |
+| Warm | 196.6 / 196.3 | 0.84 / 1.00 | 351.26 / 310.29 | 1.60 / 1.80 | 0 / 0 | NOT_TESTED |
+| Idle | 175.1 / 174.9 | 0.89 / 0.94 | 336.42 / 325.69 | 2.10 / 2.00 | 0 / 0 | NOT_TESTED |
+| Playback | 199.3 / 175.0 | 3.05 / 2.55 | 373.40 / 353.87 | 1.50 / 1.30 | 20 / 20 (2 fps) | PASS — 93/93 device-open, 0 underruns |
+
+The active target is p95 ≤16.7 ms, not maximum latency. Playback maxima were 18.20 / 18.40 ms; post-startup p95 was 1.10 / 1.10 ms. Heap peaks were 152.47 / 132.22 MiB and position advanced 92.01 / 92.00 s in 90 s scenarios. Cold/warm/idle produced no rendered frame in their final ten seconds.
+
+A separate controlled native 125% DPI Stage run opened Now Playing immediately on window readiness, played one copied real song with a temporary 180-line synthetic LRC, and excluded startup/opening frames:
+
+| Stage | Sampled frames | p50 ms | p95 ms | Max ms | Playback samples | Underruns |
+|---|---:|---:|---:|---:|---:|---:|
+| Baseline | 7,212 | 0.5 | 1.1 | 8.6 | 43/43 device-open | 0 |
+| Current | 7,104 | 0.5 | 1.1 | 7.9 | 43/43 device-open | 0 |
+
+The current native accessibility tree and screenshot showed `Die alte Norne`, playing transport, Stage controls and `Stage frame budget line 016` at about 0:14. An earlier current run that never opened Stage was preserved and rejected rather than counted.
+
+**Verdict: PASS for measured frame/playback/idle gates.** GPU utilization, audible listening, 150/200% DPI, hot-plug and hidden-window behavior remain **NOT_TESTED**. Real-library before/after manifests were identical: 828 entries, same bytes, hashes, sizes and nanosecond mtimes. Details are in `design-evidence/d5/` and `PERFORMANCE_PROFILE.md` §11.
 
 ## 7. D1 theme and shell verification
 
@@ -194,6 +208,26 @@ Lens stops its pending debounce on query change, explicit close, Escape and back
 
 D4 screenshots are headless MyGo Tester output at 1440×900 and 760×800 logical px with synthetic data. They do not prove native Windows DPI, focus behavior under the real window manager, GPU, audible playback, hot-plug recovery or restart persistence. Those items remain D5/NOT_TESTED.
 
-## 11. Test authorship rules
+## 11. D5 validation and known limits
+
+| Check | Result | Evidence |
+|---|---|---|
+| Seven surfaces plus empty Home, light/dark, 1280×800 / 1440×900 / 1920×1080 | PASS — 48 unique PNGs | `TestDesignD5Matrix`; `design-evidence/d5/d5-manifest.json` |
+| PNG signature, dimensions, unique names and SHA-256 | PASS — 48/48 | Independent `.tmp/d5/verify_d5.py` verification |
+| Substantive anchors, opaque center pixels and horizontal overflow | PASS | `d5Geometry` before every capture; all 48 images inspected |
+| Progress click, keyboard bounds, lyric seek/relocation | PASS — `-count=5` | `TestD5ProgressClickCommits`, `TestD5ProgressKeyboardBounds`, `TestD5LyricClickSeeksAndRelocates` |
+| Lab/lyric/playback settings JSON round-trip | PASS — `-count=5` | `TestD5SettingsRoundTrip` uses the real `settingsPath`/save/load path |
+| Full internal suite | PASS — 9 packages | `go test ./internal/...`; final output recorded in `DESIGN_ACCEPTANCE.md` |
+| MyGo stored-value/goroutine checks | PASS | `go tool mygo vet .` |
+| Same-machine baseline/current performance | PASS for measured gates | `scripts/design-d5-performance.py`; §6 |
+| Controlled native 125% DPI Stage | PASS | Real decoded song, temporary synthetic LRC, immediate Ctrl+L, screenshot/accessibility inspection; §6 |
+| Real-library read-only integrity | PASS — 828/828 unchanged | `scripts/design-d5-library-manifest.py`; hashes, sizes and mtimes compared |
+| Independent Windows test package | PASS | Version stays `1.0.3-dev`; binary/resources/docs/notices and `SHA256SUMS`, not installed |
+
+The Song-list fixture shows `Buffering…` because its synthetic source has no decoded audio; this is a fixture limitation, not a playback-chain failure. Native playback-chain evidence comes from the isolated real-audio runs. The six empty-Home images were individually inspected at all sizes/themes. Playback Stage intentionally uses a fixed dark presentation in both app themes.
+
+D5 does not claim native focus behavior for every surface, native resize behavior, 150/200% DPI, GPU utilization, audible listening, hidden/minimized rendering, output switching or hot-plug. Those stay **NOT_TESTED** in `DESIGN_ACCEPTANCE.md`; no headless or meter result is promoted into those claims.
+
+## 12. Test authorship rules
 
 Follow `AGENTS.md`: tests cover behavior that can break, not labels or static row order. UI tests use `ui.NewTester`, `newTestApp`, real model actions and accessibility labels. New UI tests run with `-count=5`; a flaky test is fixed or removed, not retried into a green result.

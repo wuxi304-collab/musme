@@ -2,7 +2,7 @@
 
 All notable changes to musme are written down here. Versions follow [Semantic Versioning](https://semver.org).
 
-## [1.0.3-dev] - 2026-11-26
+## [1.0.3-dev] - 2026-11-27
 
 Not a stable release. It becomes `1.0.3` only when every gate in
 `RELEASE_ACCEPTANCE.md` §8 passes; audible playback is still NOT_TESTED.
@@ -20,6 +20,7 @@ Not a stable release. It becomes `1.0.3` only when every gate in
 - musme Lab now has a clearly labeled synthetic Demo preview, Energy Saver, responsive preview-first compact layout and a reset scoped to visual/lyric experiments. Motion rules are recorded in `MOTION_PROFILE.md`.
 - Vault adds a read-only indexed-library workspace with measured-versus-unscanned metrics, availability/search filters, evidence, audit progress/cancel/retry, a no-change batch preview and JSON report export. It never rescans folders, merges suspected duplicates, modifies music files or uploads audio.
 - Lens adds an app-scoped Ctrl/Cmd+K native command panel with debounced source search, stale-result guards, keyboard execution and real track context actions. The queue drawer and song menus now share real player queue operations.
+- D5 adds a 48-image theme/size/geometry matrix, interaction and settings-round-trip regressions, isolated baseline/current performance and Stage samplers, read-only real-library manifests and explicit design acceptance (`DESIGN_ACCEPTANCE.md`).
 
 ### Fixed
 
@@ -47,7 +48,8 @@ Not a stable release. It becomes `1.0.3` only when every gate in
 
 - Version stays `1.0.3-dev`: the endpoint meter proves samples entered the mix, not that a speaker was heard. Manual acceptance steps are in `PLAYBACK_VALIDATION.md` §6.
 - The installed 1.0.1 was not overwritten; this build was generated as a separate artifact.
-- D2/D3/D4 visual evidence is headless Tester output at 1440×900, 1180×780, 1000×800, 900×700, 760×800 and 640×800 logical px. Native DPI, GPU, hot-plug and audible checks remain **NOT_TESTED**; the version remains `1.0.3-dev`.
+- D2/D3/D4/D5 visual evidence uses deterministic headless MyGo Tester output at 1280×800, 1440×900, 1920×1080 and documented compact sizes. D5 also inspected a real native 125% DPI Stage with decoded audio and a temporary synthetic LRC. GPU utilization, audible playback, 150/200% DPI, hot-plug and hidden-window behavior remain **NOT_TESTED**; the version remains `1.0.3-dev`.
+- D5 measured all eight baseline/current scenarios: active-frame p95 ranged from 1.30 to 3.30 ms against the 16.7 ms target; cold/warm/idle rendered zero frames in their final ten seconds; normal playback had zero underruns across 93/93 device-open samples per build. The real library remained identical across 828 files and 8,909,986,330 bytes.
 - Lens can reject obsolete replies but cannot abort an already-running source search because the existing `music.Source.Search` API has no context. No resident assistant or new network service was added.
 
 ## [1.0.2] - 2026-11-25
