@@ -177,13 +177,13 @@ R0 阶段只新增本报告，没有修改源码、依赖、Git 状态或其他�
 
 - **许可纠正**：API 返回 `GFDL-1.3`，不能据此判断库的许可。`COPYING.Xiph` 是 BSD-3-Clause 型许可，适用于 libFLAC；`src/flac`、`src/metaflac` 等程序组件受 `COPYING.GPL` 约束；文档另有 GFDL。采用策略应为**宽松许可原生库 + 单独可选 GPL CLI**。
 - **构建/入口**：CMake 项目版本 1.5.0，可控制 `BUILD_PROGRAMS`、`BUILD_EXAMPLES`、`BUILD_TESTING`、Ogg、静态/共享库。公共 API 在 `include/FLAC/stream_decoder.h`、`include/FLAC/stream_encoder.h`；CLI 在 `src/flac/main.c`、`src/metaflac/main.c`。Windows workflow 使用 MSYS2/MinGW、autogen/configure/make/make check 并产出静态 `flac.exe`/`metaflac.exe`。
-- **测试与风险**：`tests/` 有大量 C 测试与脚本；R3 使用独立 `fidelityprobe.exe` 对语料做过符合性实验，但不是 libFLAC 上游测试。风险为库/CLI 许可边界、Ogg 依赖、CMake 配置、原生导出 ABI 与可复现构建。
+- **测试与风险**：`tests/` 有大量 C 测试与脚本；历史 R3 使用独立 `fidelityprobe.exe` 对语料做过符合性实验，绑定的是重建前 `c5b80e05…`，不是 libFLAC 上游测试，也不是当前规范探针的结果。风险为库/CLI 许可边界、Ogg 依赖、CMake 配置、原生导出 ABI 与可复现构建。
 
 #### 18. flac-test-files
 
 - **许可与用途**：CC0-1.0；`README.txt` 将语料分为 subset/uncommon/faulty，并说明各自预期。只作测试数据。
 - **构建/入口**：无产品构建或 workflow；代表性文件为 `subset/01 - blocksize 4096.flac`、`uncommon/01 - changing samplerate.flac`、`faulty/01 - wrong max blocksize.flac`。
-- **本地证据与风险**：R3 在 pinned 语料 `aa7b0c6...` 上运行 86 个文件，86 通过、0 失败，`all_pass=true`；subset 64/64 解码到末尾且 MD5 匹配，uncommon 11/11、faulty 11/11 满足“正确解码或明确拒绝”。86 份文件的结果分为 66 份完整解码、9 项 uncommon `INCONCLUSIVE/NOT_DECODED`（4 个流中格式/声道变化文件，以及 32/15-bit、768 kHz、无封装帧流、不可解析起始数据）和 11 份 faulty `CORRUPTED` 明确拒绝，不能宣传为全部可解码。该结果属于 analyzer `0.1.0-r3.4` 的 `fidelityprobe.exe`（SHA-256 `c5b80e05b58844850c7b93605b0e1a7d232bf2d0cfca5f7f0bf2a77cea53ffc1`），不是所有解码器的排名，也不等于完整 FLAC 标准符合性认证。风险为语料覆盖有限、预期判定与产品策略相关、需要固定文件哈希。
+- **历史本地证据与风险**：历史 R3 在 pinned 语料 `aa7b0c6...` 上运行 86 个文件，86 通过、0 失败，`all_pass=true`；subset 64/64 解码到末尾且 MD5 匹配，uncommon 11/11、faulty 11/11 满足“正确解码或明确拒绝”。86 份文件的结果分为 66 份完整解码、9 项 uncommon `INCONCLUSIVE/NOT_DECODED`（4 个流中格式/声道变化文件，以及 32/15-bit、768 kHz、无封装帧流、不可解析起始数据）和 11 份 faulty `CORRUPTED` 明确拒绝，不能宣传为全部可解码。该结果属于 analyzer `0.1.0-r3.4` 的重建前 `fidelityprobe.exe`（SHA-256 `c5b80e05b58844850c7b93605b0e1a7d232bf2d0cfca5f7f0bf2a77cea53ffc1`），不是所有解码器的排名，也不等于完整 FLAC 标准符合性认证。**当前规范探针 `10ba2765…` 的语料结果仍为 `NOT_TESTED`。**风险为语料覆盖有限、预期判定与产品策略相关、需要固定文件哈希。
 
 #### 19. FFmpeg
 
@@ -304,14 +304,34 @@ bash "C:/Users/wuxi3/Desktop/musme-fidelity-research/r1/run-integrations.sh"
 
 malgo/miniaudio 的 CGO 构建因 gcc/clang 缺失而阻塞；无 cgo 构建分别因 API 未定义/构建约束排除所有 Go 文件而失败。长时、热插拔、race、回调分配、故障注入、音质/DAC 行为均未测试。上述脚本会重跑设备实验并写 `r1` 产物，不是 R0 只读命令。
 
-### 6.3 先前 R3：确实执行过的构建与 oracle 实验
+### 6.3 R3 证据身份：当前、历史与独立工具必须分开
 
-- `r3/results/choon-rebuild.log` 与 `r3/results/choon-run.json`：R3 后续从 clean pinned source `1674dd18b1495ed1fa7012a51fcef3a64843e23d` 执行 `cargo build --locked --release`，绑定构建时 HEAD、工作树清洁状态、日志哈希和可执行文件 SHA-256 `060890fe0fa3de82ae94bba8c4d1db5e01290ef06edf41cb1314993d252fa725`。独立评分结果见 `choon-validation.json`：上采样 11/12，保留 1 个漏报，总体 FAIL。`cargo test --locked` 因缺少 `cmake` 在测试开始前 BLOCKED，不能记作通过。
-- `r3/tests/run_conformance.py` 与 `r3/results/flac-conformance.{log,json}`：pinned 语料 86 文件，86 pass/0 fail，subset 64/64 解码到末尾；uncommon 中有 2 份解码到末尾、9 份明确不支持；faulty 11/11 明确拒绝。总结果为 66 份解码到末尾、9 份明确不支持、11 份损坏拒绝，不能将 86 pass 解释为 86 份均可解码。这是 fidelityprobe 的判定结果，不是全格式支持声明。
-- `r3/fixtures/generate.py`、`r3/reference/*.log`：使用 PATH 上的 ffmpeg/ffprobe/sox 生成确定性 PCM/转码/削波/位填充样本及 ebur128/astats 参考；不是 cloned FFmpeg 的源码构建。
-- 结果文件中的 `Lavf62.12.101`/`Lavc62.28.101` 只识别所用库版本，不识别完整 configure 或许可证配置。
+**当前规范探针**为 `r3/results/fidelityprobe.exe`，SHA-256 `10ba27654a55fd6653abf35c80c45f99c8689dc8586590ef4d16b58b64ec669f`，版本字符串 `0.1.0-r3.4`。它只完成了当前真实库扫描；当前 synthetic fixture 和 FLAC 语料结果均为 `NOT_TESTED`。旧版和当前版共用 analyzer 版本字符串，不能据此把它们当成同一二进制。
 
-### 6.4 后续可执行但 R0 未运行的复核命令
+- **独立 choon 构建（不属于 musme 探针）**：`r3/results/choon-rebuild.log` 与 `r3/results/choon-run.json` 记录 R3 后续从 clean pinned source `1674dd18b1495ed1fa7012a51fcef3a64843e23d` 执行 `cargo build --locked --release`，绑定构建时 HEAD、工作树清洁状态、日志哈希和可执行文件 SHA-256 `060890fe0fa3de82ae94bba8c4d1db5e01290ef06edf41cb1314993d252fa725`。`choon-validation.json` 的独立 fixture 评分为上采样 11/12，保留 1 个漏报，总体 FAIL；总体 verdict accuracy 因 fixture 短于 choon 的 30 秒门槛而未评分。`cargo test --locked` 因缺少 `cmake` 在测试开始前 BLOCKED，不能记作通过。
+- **历史 synthetic fixture/meter 结果**：`r3/results/fixture-validation.json`、原始输出和 `r3/reference/*.log` 绑定重建前 `fidelityprobe-pre-rebuild.exe`，SHA-256 `c5b80e05b58844850c7b93605b0e1a7d232bf2d0cfca5f7f0bf2a77cea53ffc1`。16 个报告、15 个 manifest 项、12 项参与评分；历史 verdict、有效位、位填充、削波、lossy、upsampling 各 12/12。FFmpeg LUFS 最大误差 0.050473，LRA 最大误差 0.019798，sample peak 最大误差 0.000265；True Peak 最大误差 1.180414 dB，未通过 0.2 dB 等价门槛。NumPy 同算法参考误差为 0，但不构成算法独立验证。这些不是 `10ba2765…` 的当前结果。
+- **历史 FLAC 语料结果**：`r3/tests/run_conformance.py` 与 `r3/results/flac-conformance.json` 同样绑定重建前 `c5b80e05…`。pinned 语料 86 文件按 harness 策略为 86 pass/0 fail：66 份解码到末尾、9 份 uncommon 明确不支持、11 份 faulty 明确拒绝，不能将 86 pass 解释为 86 份均可解码。这是 fidelityprobe 的判定结果，不是全格式支持声明。**同一运行的 log/json 身份不一致**：`flac-conformance.log` 内嵌 SHA-256 `44bccd24c35ee42eff88d7a036946b245963009bdc8eca5623347c5c1f19eac2`，而 JSON 为 `c5b80e05…`；交付包未保留 `44bccd24…` 二进制，因此不能把两者描述成一次哈希绑定运行。当前规范探针的语料结果仍为 `NOT_TESTED`。
+- **历史真实库结果**：`r3/results/real-library-validation-pre-rebuild.json` 绑定 `c5b80e05…`，仅保留历史摘要。其 wall 967.7401118000271 s、CPU 874.59375 s、聚合比 56.92641949236571×、峰值 RSS 16,928,768 bytes，不能替代当前性能测量。
+
+`r3/fixtures/generate.py` 与 `r3/reference/*.log` 使用 PATH 上的 ffmpeg/ffprobe/sox 生成确定性 PCM/转码/削波/位填充样本及 ebur128/astats 参考，不是 cloned FFmpeg 的源码构建。结果文件中的 `Lavf62.12.101`/`Lavc62.28.101` 只识别所用库版本，不识别完整 configure 或许可证配置。
+
+### 6.4 当前规范探针：真实库只读验证
+
+当前证据为：
+
+- `r3/results/real-library-validation.json`，SHA-256 `2e334374554eeb14a4435454f078b62eab20767635f4ca56194fa31cb0114ac9`。
+- `r3/results/real-library-probe.stdout.jsonl`，233 行，SHA-256 `240dc973b29c11f4e3065f2bedc92ebfbbc9744908410cbbece7d9e34fc806fa`。
+- `r3/results/real-library-probe.stderr`，空文件。
+- `r3/tests/run_real_library.py`，SHA-256 `926b190a3e8594e03da3966b294e6d498be6a1b4885fccaf0017acd71e076011`；硬编码原始本机路径，每次运行会重写上述研究结果，不是开箱即用的测试命令。
+- `r3/results/real-library-rebuild-run.log`，与当前 JSON 摘要内容相同。
+
+302 个索引项由 233 个 FLAC、50 个 MP3、19 个 M4A 后缀组成。runner 只按后缀选择 WAV/FLAC，实际扫描 233 个 `.flac` 候选、7,886,093,343 bytes；69 个 MP3/M4A 未扫描。magic 识别为 232 个 FLAC 加 1 个不支持输入。状态为 161 `SUSPECT`、1 `INCONCLUSIVE`、49 `CLEAN`、22 `CORRUPTED`；完整性为 210 `DECODED_TO_END`、1 `NOT_DECODED`、22 `DECODE_ERROR`。有效位与位填充的分母均为 232，包含损坏文件的部分解码前缀。
+
+报告总时长 55,089.97956391723 s，其中 4,875.361767857143 s 来自 22 个损坏文件的部分解码；完整解码为 50,214.61779606009 s。计时 wall 为 798.4477009000257 s，CPU 为 799.46875 s，聚合解码/部分音频比为 68.99635317606744×；单文件 elapsed p50/p95/max 为 3.247/5.148/8.637 s。采样峰值 RSS/VMS 为 52,596,736/57,618,432 bytes，20 ms 采样 39,058 次。完整指标、计时边界和谱分析覆盖缺口见 `AUDIO_ENGINE_PERFORMANCE_REPORT.md`。
+
+233 个扫描文件的前后 size、纳秒 mtime、SHA-256 全部一致；打包时另对当前文件与 raw report 的 size、纳秒 mtime、SHA-256 做了只读复核，233/233 匹配。该 PASS 只覆盖 233 个扫描文件，不是全部 302 个索引项，也不是音频完整性全部通过。真实库没有 provenance ground truth，FP/FN 为 `NOT_TESTED`。该 CLI 测量包含哈希、解码、分析和 JSON 输出，不是播放速度、纯解码速度或多任务性能。
+
+### 6.5 后续可执行但 R0 未运行的复核命令
 
 以下仅为建议，**不是本报告中的通过证据**。应使用独立输出目录并记录工具链；不要直接覆盖现有 R1/R3 结果。
 
