@@ -2,15 +2,14 @@ package local
 
 import (
 	"bytes"
+	"cmp"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"io/fs"
 	"log"
 	"math"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -28,11 +27,9 @@ import (
 )
 
 const (
-	// indexVersion changes when what's kept of a file does, for all of them to
-	// be read again. 3 added track identity: a version 2 index is migrated in
-	// loadIndex, so that the likes and playlists that hang on the old IDs keep
-	// working.
-	indexVersion = 3
+	// indexVersion changes when what's kept of a file does. 5 adds a canonical
+	// UUID beside the existing TrackID; older indexes are backfilled on load.
+	indexVersion = 5
 	// scanBatch is how many newly read files make a scan show what it has.
 	scanBatch = 300
 	// indexEvery is how often a long scan saves what it has, for quitting not to
@@ -63,6 +60,8 @@ func (s *Source) loadIndex() []entry {
 	switch index.Version {
 	case indexVersion:
 		// As it is.
+	case 4, 3:
+		// Version 4 added first-index times; version 5 adds canonical UUIDs.
 	case 2:
 		// The old IDs were a hash of the path. They become the tracks'
 		// own, so nothing that names them has to change, and a copy of the
@@ -72,6 +71,16 @@ func (s *Source) loadIndex() []entry {
 		log.Printf("local: index migrated from version 2, %d tracks kept the IDs they had", len(index.Tracks))
 	default:
 		return nil
+	}
+	if index.Version != indexVersion {
+		s.indexDirty = true
+		index.Version = indexVersion
+	}
+	for i := range index.Tracks {
+		if index.Tracks[i].UUID == "" {
+			index.Tracks[i].UUID = newUUID()
+			s.indexDirty = true
+		}
 	}
 	// Everything the index has is kept, whatever the folders are now. A track
 	// whose folder is unplugged, or was taken out of the library a moment
@@ -92,7 +101,7 @@ func (s *Source) keepIndexBackup(b []byte) {
 	}
 }
 
-func (s *Source) saveIndex(entries map[string]entry, ghosts []entry) {
+func (s *Source) saveIndex(entries map[string]entry, ghosts []entry) error {
 	tracks := make([]entry, 0, len(entries)+len(ghosts))
 	for _, e := range entries {
 		tracks = append(tracks, e)
@@ -106,6 +115,7 @@ func (s *Source) saveIndex(entries map[string]entry, ghosts []entry) {
 	if err != nil {
 		log.Printf("local: saving index: %v", err)
 	}
+	return err
 }
 
 // Rescan starts a scan on its own goroutine, in place of one under way.
@@ -174,7 +184,9 @@ func (s *Source) scan(ctx context.Context, gen int64, folders []string) {
 		}
 		// A file whose identity was never worked out is read again, which is
 		// what fills it in after a migration.
-		if old == nil || old.Size != f.size || old.Mod != f.mod || old.FileID == "" || !coverKept(old.Cover, covers) {
+		// An index from before artwork provenance was recorded is read once
+		// more, so that a coverless song can be explained without guessing.
+		if old == nil || old.Size != f.size || old.Mod != f.mod || old.FileID == "" || old.CoverSource == "" || !coverKept(old.Cover, covers) {
 			fresh = append(fresh, f)
 			continue
 		}
@@ -191,9 +203,14 @@ func (s *Source) scan(ctx context.Context, gen int64, folders []string) {
 	}
 
 	lastSave := time.Now()
+	scanStarted := lastSave
 	read := 0
+	var newTracks []string
 	for e := range s.readFiles(ctx, fresh, claim) {
 		current[e.Path] = e
+		if e.Added >= scanStarted.UnixNano() && prev.byPath[e.Path] == nil {
+			newTracks = append(newTracks, e.ID)
+		}
 		read++
 		if read%scanBatch != 0 || ctx.Err() != nil {
 			continue
@@ -207,11 +224,15 @@ func (s *Source) scan(ctx context.Context, gen int64, folders []string) {
 	if ctx.Err() != nil {
 		return
 	}
-	if len(fresh) > 0 || len(ghosts) > 0 || sidecarMoved {
-		s.saveIndex(current, ghosts)
+	if len(fresh) > 0 || len(ghosts) > 0 || sidecarMoved || s.indexDirty {
+		if err := s.saveIndex(current, ghosts); err != nil {
+			s.indexDirty = true
+		} else {
+			s.indexDirty = false
+		}
 	}
 	identityReport(report{Adopted: claim.adopted, New: claim.created, Ghosts: len(ghosts)})
-	s.publishWithGhosts(gen, current, ghosts, true)
+	s.publishWithGhosts(gen, current, ghosts, true, newTracks...)
 }
 
 // publish makes the entries what's listed, and says so, unless a newer scan has
@@ -222,7 +243,7 @@ func (s *Source) publish(gen int64, entries map[string]entry, last bool) {
 
 // publishWithGhosts is publish, with the tracks whose files are away kept
 // resolvable but unlisted.
-func (s *Source) publishWithGhosts(gen int64, entries map[string]entry, ghosts []entry, last bool) {
+func (s *Source) publishWithGhosts(gen int64, entries map[string]entry, ghosts []entry, last bool, newTracks ...string) {
 	all := make([]entry, 0, len(entries)+len(ghosts))
 	for _, e := range entries {
 		all = append(all, e)
@@ -235,6 +256,7 @@ func (s *Source) publishWithGhosts(gen int64, entries map[string]entry, ghosts [
 		s.cat.Store(cat)
 		if last {
 			s.scanning = false
+			s.newTracks = append(s.newTracks, newTracks...)
 		}
 	}
 	s.mu.Unlock()
@@ -264,8 +286,7 @@ func coverKept(path string, seen map[string]bool) bool {
 func walk(ctx context.Context, folders []string) []found {
 	var files []found
 	seen := map[string]bool{}
-	sidecars := map[string]string{}
-	ranks := map[string]int{}
+	sidecars := map[string][]coverCandidate{}
 	for _, root := range folders {
 		start := root
 		if !strings.HasSuffix(start, string(filepath.Separator)) {
@@ -288,12 +309,9 @@ func walk(ctx context.Context, folders []string) []found {
 			if strings.HasPrefix(name, ".") {
 				return nil // such as macOS's ._song.mp3
 			}
-			if rank := sidecarRank(name); rank >= 0 {
+			if rank := sidecarRank(name); rank >= 0 || sidecarExtension(name) {
 				dir := filepath.Dir(path)
-				if have, ok := ranks[dir]; !ok || rank < have {
-					ranks[dir] = rank
-					sidecars[dir] = path
-				}
+				sidecars[dir] = append(sidecars[dir], coverCandidate{path: path, rank: rank})
 				return nil
 			}
 			switch strings.ToLower(filepath.Ext(name)) {
@@ -313,10 +331,52 @@ func walk(ctx context.Context, folders []string) []found {
 			return nil
 		})
 	}
+	checked := map[string]bool{}
+	validSidecar := func(path string) bool {
+		if ok, seen := checked[path]; seen {
+			return ok
+		}
+		data, err := readCoverFile(path)
+		if err != nil {
+			checked[path] = false
+			return false
+		}
+		_, err = inspectCover(data)
+		checked[path] = err == nil && len(data) <= maxCoverBytes
+		return checked[path]
+	}
 	for i := range files {
-		files[i].sidecar = sidecars[filepath.Dir(files[i].path)]
+		files[i].sidecar = chooseSidecar(files[i].path, sidecars[filepath.Dir(files[i].path)], validSidecar)
 	}
 	return files
+}
+
+func chooseSidecar(track string, candidates []coverCandidate, valid func(string) bool) string {
+	stem := strings.ToLower(strings.TrimSuffix(filepath.Base(track), filepath.Ext(track)))
+	for _, candidate := range candidates {
+		name := strings.TrimSuffix(filepath.Base(candidate.path), filepath.Ext(candidate.path))
+		if strings.ToLower(name) == stem && valid(candidate.path) {
+			return candidate.path
+		}
+	}
+	ranked := slices.Clone(candidates)
+	slices.SortFunc(ranked, func(a, b coverCandidate) int {
+		return cmp.Or(cmp.Compare(a.rank, b.rank), cmp.Compare(a.path, b.path))
+	})
+	for _, candidate := range ranked {
+		if candidate.rank >= 0 && valid(candidate.path) {
+			return candidate.path
+		}
+	}
+	return ""
+}
+
+func sidecarExtension(name string) bool {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".jpg", ".jpeg", ".png", ".webp":
+		return true
+	}
+	return false
 }
 
 // sidecarRank says how much a file's name makes it a folder's cover, lowest
@@ -324,7 +384,7 @@ func walk(ctx context.Context, folders []string) []found {
 func sidecarRank(name string) int {
 	name = strings.ToLower(name)
 	ext := filepath.Ext(name)
-	e := slices.Index([]string{".jpg", ".jpeg", ".png"}, ext)
+	e := slices.Index([]string{".jpg", ".jpeg", ".png", ".webp"}, ext)
 	if e < 0 {
 		return -1
 	}
@@ -332,7 +392,7 @@ func sidecarRank(name string) int {
 	if n < 0 {
 		return -1
 	}
-	return n*3 + e
+	return n*4 + e
 }
 
 // readFiles reads the files on a few goroutines, answering each as it's done.
@@ -417,24 +477,42 @@ func (s *Source) readFile(file found, claim *claim) (entry, bool) {
 	default:
 		e.Duration = mp3Duration(f, file.size)
 	}
-	if t.picture != nil {
-		e.Cover = s.keepCover(t.picture)
+	switch {
+	case t.picture != nil:
+		if e.Cover = s.keepCover(t.picture); e.Cover != "" {
+			e.CoverSource = "embedded"
+		} else {
+			// A picture the app cannot decode: distinct from a file with none.
+			e.CoverSource = "unreadable"
+		}
+	case file.sidecar != "":
+		e.CoverSource = "sidecar"
+	case t.unreadable:
+		e.CoverSource = "unreadable"
+	default:
+		e.CoverSource = "none"
 	}
 	// Which track this is, once the title and duration are known: the
 	// recording identity needs both.
 	e.SampleHash = sampleHash(f, file.size)
 	e.FileID = fileID(file.size, e.SampleHash)
 	e.RecordingID = recordingID(&e)
+	carried := false
 	switch {
 	case file.was != nil && file.was.ID != "":
 		// The same path as before: the track keeps its ID whatever the file
 		// now holds, and a file that turns out to be a different recording
 		// is recorded as another version rather than merged silently.
 		carryIdentity(&e, file.was)
+		carried = true
 	case claim.adopt(&e):
 		// A file that went, found here: its track follows it.
+		carried = true
 	default:
 		claim.make(&e)
+	}
+	if e.Added == 0 && !carried {
+		e.Added = time.Now().UnixNano()
 	}
 	return e, true
 }
@@ -461,6 +539,9 @@ type tags struct {
 	gain, peak                        float64
 	lyrics                            string
 	picture                           *tag.Picture
+	// unreadable says the file's tags could not be read, rather than that it
+	// had none: the difference decides whether a missing cover is explained.
+	unreadable bool
 }
 
 // readTags reads a file's tags. The library panics on some malformed files, and
@@ -492,6 +573,7 @@ func readTags(f *os.File, typ string, size int64) (t tags) {
 	}
 	m, err := tag.ReadFrom(src)
 	if err != nil {
+		t.unreadable = !errors.Is(err, tag.ErrNoTagsFound)
 		return t
 	}
 	t.title = cleanTag(m.Title())
@@ -625,41 +707,21 @@ func parseGain(text string) float64 {
 // whole album's copies to be one file. It returns the path, or "" if it's not
 // a picture the app can show.
 func (s *Source) keepCover(pic *tag.Picture) string {
-	ext := coverExt(pic)
-	if ext == "" {
+	info, err := inspectCover(pic.Data)
+	if err != nil {
 		return ""
 	}
-	sum := sha256.Sum256(pic.Data)
-	path := filepath.Join(s.coverDir(), hex.EncodeToString(sum[:8])+"."+ext)
-	if _, err := os.Stat(path); err == nil {
-		return path
+	path := filepath.Join(s.coverDir(), info.sha256[:16]+"."+info.ext)
+	if old, err := readCoverFile(path); err == nil {
+		if kept, err := inspectCover(old); err == nil && kept.sha256 == info.sha256 {
+			return path
+		}
 	}
 	if err := writeAtomic(path, pic.Data); err != nil {
 		log.Printf("local: keeping cover: %v", err)
 		return ""
 	}
 	return path
-}
-
-// coverExt goes by what the picture holds, since taggers often say wrong, and
-// else by what it says it is.
-func coverExt(pic *tag.Picture) string {
-	if len(pic.Data) == 0 {
-		return ""
-	}
-	mime := http.DetectContentType(pic.Data)
-	if !strings.HasPrefix(mime, "image/") {
-		mime = pic.MIMEType
-	}
-	switch strings.ToLower(mime) {
-	case "image/jpeg", "image/jpg":
-		return "jpg"
-	case "image/png":
-		return "png"
-	case "image/webp":
-		return "webp"
-	}
-	return ""
 }
 
 // fileType says whether a file is an mp3, a flac, an ogg, a wav, an m4a or an

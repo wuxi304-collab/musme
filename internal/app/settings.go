@@ -55,7 +55,7 @@ type settings struct {
 	LyricsSize int `json:"lyricsSize,omitempty"`
 	// LyricsAlign is start or center, for timed lyrics and the stage.
 	LyricsAlign string `json:"lyricsAlign,omitempty"`
-	// LowPower pauses decorative audio-reactive effects and cover morphs.
+	// LowPower pauses decorative motion and audio-reactive effects.
 	LowPower bool `json:"lowPower,omitempty"`
 	// AudioDevice is the ID of the output to play to, or empty for the
 	// system's default. It is kept across restarts, and a device that has
@@ -103,12 +103,23 @@ type settings struct {
 	CacheMB int `json:"cacheMB"`
 	// SearchHistory keeps submitted keywords, most recent first.
 	SearchHistory []string `json:"searchHistory,omitempty"`
+	// EnrichmentEnabled allows newly added songs to look up missing lyrics and
+	// covers. Results stay in the app cache unless the listener says otherwise.
+	EnrichmentEnabled bool `json:"enrichmentEnabled"`
+	// EnrichmentOffline keeps provider work disabled even when a network route
+	// is available. Accepted cache entries remain usable.
+	EnrichmentOffline bool `json:"enrichmentOffline,omitempty"`
+	// EnrichmentIdle allows small maintenance batches after the listener is idle.
+	// It is independent of manual Vault tasks and off by default.
+	EnrichmentIdle bool `json:"enrichmentIdle,omitempty"`
 
 	path string // where they were loaded from, and are saved to
 }
 
 func defaultSettings() settings {
-	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", Appearance: "system", Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, LyricsSize: 30}
+	// Online enrichment is off until the listener allows it: the first run
+	// must not send library metadata anywhere without an explicit choice.
+	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", Appearance: "system", Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, LyricsSize: 30, EnrichmentEnabled: false}
 }
 
 func lyricsReadingSize(size int) int {

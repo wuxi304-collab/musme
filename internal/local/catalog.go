@@ -23,6 +23,9 @@ type entry struct {
 	Path string `json:"path"`
 	Size int64  `json:"size"`
 	Mod  int64  `json:"mod"` // in nanoseconds since 1970
+	// Added is when the track first entered the index, not the file's date.
+	// Zero means an older index did not record it.
+	Added int64 `json:"added,omitempty"`
 
 	Title       string `json:"title"`
 	Artist      string `json:"artist,omitempty"` // as the tag has it
@@ -35,6 +38,11 @@ type entry struct {
 
 	Cover   string `json:"cover,omitempty"`   // the picture inside, once kept
 	Sidecar string `json:"sidecar,omitempty"` // the picture beside it
+	// CoverSource records what the scan found, so a missing cover can be told
+	// apart from one that failed: embedded, sidecar, none or unreadable. An
+	// older index has none, which is reported as not recorded rather than as
+	// a file without artwork.
+	CoverSource string `json:"coverSource,omitempty"`
 
 	Gain float64 `json:"gain,omitempty"`
 	Peak float64 `json:"peak,omitempty"`
@@ -289,7 +297,7 @@ func (al *album) public() music.Album {
 // none of its own, and it has one without an album too. A track whose file is
 // away says so, rather than vanishing from what a playlist names.
 func (it *item) public() music.Track {
-	t := music.Track{ID: it.id, Source: ID, Name: it.Title, Artists: it.artists, Duration: it.Duration, Unavailable: it.Ghost}
+	t := music.Track{ID: it.id, UUID: it.UUID, Source: ID, Name: it.Title, Artists: it.artists, Duration: it.Duration, Unavailable: it.Ghost}
 	if it.album != nil {
 		t.Album = it.album.public()
 	}

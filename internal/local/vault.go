@@ -62,12 +62,17 @@ const (
 // Available is present, missing or error. Lyrics is timed, untimed,
 // instrumental, missing, error or unknown.
 type VaultTrack struct {
-	Track              music.Track  `json:"track"`
-	Path               string       `json:"path"`
-	Size               int64        `json:"size"`
-	Available          string       `json:"available"`
-	Lyrics             string       `json:"lyrics"`
-	Cover              bool         `json:"cover"`
+	Track       music.Track `json:"track"`
+	Path        string      `json:"path"`
+	Size        int64       `json:"size"`
+	RecordingID string      `json:"recordingId,omitempty"`
+	FileID      string      `json:"fileId,omitempty"`
+	Available   string      `json:"available"`
+	Lyrics      string      `json:"lyrics"`
+	Cover       bool        `json:"cover"`
+	// CoverSource explains a missing cover: embedded, sidecar, none or
+	// unreadable. Empty means an older index did not record it.
+	CoverSource        string       `json:"coverSource,omitempty"`
 	Gain               float64      `json:"gain"`
 	Peak               float64      `json:"peak"`
 	HasReplayGain      bool         `json:"hasReplayGain"`
@@ -176,6 +181,7 @@ func (s *Source) VaultSnapshot(ctx context.Context, progress func(VaultProgress)
 	var available, lyricCount, covers, metadata, duplicates, audio, replayGain int64
 	var timed, untimed, instrumental, missingLyrics, lyricErrors, unknownLyrics int64
 	var missingArtist, missingAlbum, missingDuration int64
+	var coverEmbedded, coverSidecar, coverNone, coverUnreadable, coverUnknown int64
 	for i := range entries {
 		if err := ctx.Err(); err != nil {
 			return VaultSnapshot{}, err
@@ -183,9 +189,11 @@ func (s *Source) VaultSnapshot(ctx context.Context, progress func(VaultProgress)
 		e := &entries[i]
 		track := VaultTrack{
 			Track: e.track, Path: e.Path, Size: e.Size,
+			RecordingID: e.RecordingID, FileID: e.FileID,
 			Gain: e.Gain, Peak: e.Peak,
 			HasReplayGain: e.Gain != 0 || e.Peak != 0,
 			Cover:         e.Cover != "" || e.Sidecar != "",
+			CoverSource:   e.CoverSource,
 		}
 
 		_, err := os.Stat(e.Path)
@@ -226,6 +234,18 @@ func (s *Source) VaultSnapshot(ctx context.Context, progress func(VaultProgress)
 			covers++
 		} else {
 			track.Issues = append(track.Issues, VaultMissingCover)
+		}
+		switch e.CoverSource {
+		case "embedded":
+			coverEmbedded++
+		case "sidecar":
+			coverSidecar++
+		case "none":
+			coverNone++
+		case "unreadable":
+			coverUnreadable++
+		default:
+			coverUnknown++
 		}
 		missingMetadata := false
 		if e.Artist == "" {
@@ -295,10 +315,11 @@ func (s *Source) VaultSnapshot(ctx context.Context, progress func(VaultProgress)
 		duplicateDetail += fmt.Sprintf(" · complete identity coverage %d/%d, count may be incomplete", completeIdentities, total)
 	}
 	metrics := map[VaultMetricKey]VaultMetric{
-		VaultTotal:      vaultKnownMetric(VaultTotal, int64(total), "All indexed tracks, including ghosts"),
-		VaultAvailable:  vaultKnownMetric(VaultAvailable, available, "Files found by os.Stat"),
-		VaultLyrics:     vaultKnownMetric(VaultLyrics, lyricCount, fmt.Sprintf("%d timed · %d untimed · %d instrumental · %d missing · %d unreadable · %d unknown", timed, untimed, instrumental, missingLyrics, lyricErrors, unknownLyrics)),
-		VaultCovers:     vaultKnownMetric(VaultCovers, covers, "Embedded or sidecar art recorded in the index"),
+		VaultTotal:     vaultKnownMetric(VaultTotal, int64(total), "All indexed tracks, including ghosts"),
+		VaultAvailable: vaultKnownMetric(VaultAvailable, available, "Files found by os.Stat"),
+		VaultLyrics:    vaultKnownMetric(VaultLyrics, lyricCount, fmt.Sprintf("%d timed · %d untimed · %d instrumental · %d missing · %d unreadable · %d unknown", timed, untimed, instrumental, missingLyrics, lyricErrors, unknownLyrics)),
+		VaultCovers: vaultKnownMetric(VaultCovers, covers,
+			fmt.Sprintf("Embedded %d · Sidecar %d · No artwork in the file %d · Tags unreadable %d · Not recorded %d", coverEmbedded, coverSidecar, coverNone, coverUnreadable, coverUnknown)),
 		VaultMetadata:   vaultKnownMetric(VaultMetadata, metadata, fmt.Sprintf("Tracks missing artist %d · album %d · duration %d", missingArtist, missingAlbum, missingDuration)),
 		VaultDuplicates: vaultKnownMetric(VaultDuplicates, duplicates, duplicateDetail),
 		VaultAudio:      vaultKnownMetric(VaultAudio, audio, "Duration + size only; codec, sample rate and channels not scanned"),
@@ -338,7 +359,7 @@ func vaultLyricsState(l *music.Lyrics, err error) string {
 	}
 	reason := strings.ToLower(l.Reason)
 	switch {
-	case strings.Contains(reason, "instrumental"):
+	case l.Instrumental || strings.Contains(reason, "instrumental"):
 		return "instrumental"
 	case strings.Contains(reason, "could not be read"):
 		return "error"

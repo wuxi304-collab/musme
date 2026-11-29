@@ -50,6 +50,43 @@ func openCommunity(t *testing.T, tt *ui.Tester) {
 	}
 }
 
+// Both plugin tabs keep safety guidance visible and report the actual update state.
+func TestPluginSafetyVisibleOnBothTabs(t *testing.T) {
+	for _, tab := range []string{"", communityTab} {
+		for _, updates := range []bool{false, true} {
+			a := newTestApp()
+			a.updates = updates
+			a.route = route{page: pagePlugins, src: "fake", id: tab}
+			tt := ui.NewTester(a.view, 1100, 800)
+			tt.Frame()
+			if card, ok := tt.AccessByRole(ui.RoleRegion, "Plugin Safety"); !ok || card.Bounds.H <= 0 || card.Description == "" {
+				t.Fatalf("tab=%q: safety guidance is not visible: %+v, present=%v", tab, card, ok)
+			}
+			want := "Updates are off."
+			if updates {
+				want = "Updates are on."
+			}
+			if _, ok := tt.Find(want); !ok {
+				t.Fatalf("tab=%q updates=%v: missing %q", tab, updates, want)
+			}
+		}
+	}
+}
+
+// The safety card stays inside narrow windows in both themes.
+func TestPluginSafetyFitsNarrowWindows(t *testing.T) {
+	for _, appearance := range []string{"light", "dark"} {
+		for _, width := range []int{880, 1000} {
+			a := newTestApp()
+			a.settings.Appearance = appearance
+			a.route = route{page: pagePlugins, src: "fake"}
+			tt := ui.NewTester(a.view, width, 900)
+			tt.Frame()
+			d5Geometry(t, tt, width, 900, "Plugin Safety")
+		}
+	}
+}
+
 // Plugins in the sidebar opens on the plugins installed, and its Community tab
 // lists those on GitHub, asking it once in a while: Install on one downloads it
 // to ask about, installing nothing by itself, and one installed already has no

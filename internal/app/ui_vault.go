@@ -13,29 +13,32 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	enrich "musme/internal/enrichment"
 	"musme/internal/local"
 	"musme/internal/music"
 )
 
 type vaultState struct {
-	snapshot     *local.VaultSnapshot
-	loading      bool
-	failed       string
-	query        string
-	filter       local.VaultMetricKey
-	availability string
-	selected     string
-	list         ui.ListState
-	progress     local.VaultProgress
-	gen          uint64
-	cancel       func()
+	route          string
+	snapshot       *local.VaultSnapshot
+	loading        bool
+	failed         string
+	query          string
+	filter         local.VaultMetricKey
+	availability   string
+	selected       string
+	enrichmentOpen bool
+	list           ui.ListState
+	progress       local.VaultProgress
+	gen            uint64
+	cancel         func()
 }
 
 var saveVaultReport = func(a *app, name string) string {
 	dir, _ := mygo.App.Path(mygo.PathDownloads)
 	path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
 		Parent:            a.win,
-		Title:             T("Export Vault Report"),
+		Title:             T("Export Library Report"),
 		DefaultPath:       filepath.Join(dir, name),
 		ButtonLabel:       T("Export"),
 		CreateDirectories: true,
@@ -50,6 +53,7 @@ func (a *app) loadVault() {
 	if a.vault.snapshot == nil && !a.vault.loading && a.vault.failed == "" {
 		a.startVault()
 	}
+	a.prepareEnrichment()
 }
 
 func (a *app) startVault() {
@@ -85,7 +89,7 @@ func (a *app) finishVault(gen uint64, snapshot local.VaultSnapshot, err error) {
 	a.vault.cancel, a.vault.loading = nil, false
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
-			a.vault.failed = T("The library audit failed. Try again.")
+			a.vault.failed = T("The library check failed. Try again.")
 		}
 		return
 	}
@@ -93,6 +97,12 @@ func (a *app) finishVault(gen uint64, snapshot local.VaultSnapshot, err error) {
 	if len(snapshot.Tracks) > 0 && !a.vaultHasTrack(a.vault.selected) {
 		a.vault.selected = snapshot.Tracks[0].Track.ID
 	}
+	a.cancelEnrichmentMedia()
+	a.enrichment.media = nil
+	a.applyCachedLyrics()
+	a.startEnrichmentMedia()
+	a.scheduleEnrichmentIdle(enrichmentIdleDelay)
+	a.resumeAutomaticEnrichment()
 }
 
 func (a *app) cancelVault() {
@@ -115,13 +125,36 @@ func (a *app) vaultHasTrack(id string) bool {
 	return false
 }
 
+func (a *app) openVaultMetric(metric local.VaultMetricKey) {
+	a.open(route{page: pageVault, src: local.ID, id: string(metric)})
+	a.applyVaultRoute()
+}
+
+func (a *app) applyVaultRoute() {
+	if a.vault.route == a.route.id {
+		return
+	}
+	a.vault.route = a.route.id
+	a.vault.enrichmentOpen = a.settings.EnrichmentEnabled
+	a.vault.filter = local.VaultMetricKey(a.route.id)
+	if a.vault.filter != "" {
+		switch a.vault.filter {
+		case local.VaultTotal, local.VaultAvailable, local.VaultLyrics, local.VaultCovers,
+			local.VaultMetadata, local.VaultDuplicates, local.VaultAudio, local.VaultReplayGain:
+		default:
+			a.vault.filter = ""
+		}
+	}
+	a.vault.query, a.vault.availability, a.vault.selected = "", "", ""
+	a.vault.list.ScrollTo(0, ui.Start)
+}
+
 func (a *app) vaultPage(c *ui.Context) {
+	a.applyVaultRoute()
 	p := a.pal
 	w, _ := c.Size()
 	a.scrollPage(c, func() {
-		a.heading(c, T("Vault"), T("Read-only library workspace"))
-		ui.Text(c, T("Vault reads the existing local index. It does not rescan, modify, merge, or upload music files.")).
-			FontSize(13).TextColor(p.muted).MaxWidth(720).Margin(0, 0, 18, 0)
+		a.heading(c, T("Music Library"), T("See your songs, lyrics, covers and anything that needs attention."))
 		a.vaultActions(c)
 		if a.vault.failed != "" {
 			ui.Text(c, a.vault.failed).FontSize(13).TextColor(p.danger).Margin(0, 0, 14, 0)
@@ -129,17 +162,17 @@ func (a *app) vaultPage(c *ui.Context) {
 		if a.vault.snapshot == nil {
 			if a.vault.loading {
 				a.vaultProgress(c)
-				a.empty(c, T("Auditing the local index…"))
+				a.empty(c, T("Checking your music library…"))
 			} else {
-				a.empty(c, T("Not scanned"))
+				a.empty(c, T("Check your library to see song details."))
 			}
 			return
 		}
 		a.vaultMetrics(c)
-		a.vaultBatchPreview(c)
+		ui.Collapsible(c.Key("vault-enrichment"), T("More Library Options"), &a.vault.enrichmentOpen, func() { a.enrichmentPanel(c) }).Margin(0, 0, 12, 0)
 		ui.Row(c).Gap(10).Margin(24, 0, 12, 0).Children(func() {
 			in := ui.TextInputBase(c.Key("vault-search"), &a.vault.query).Grow(1).MinWidth(0).
-				Placeholder(T("Search title, artist, album, or path")).Label(T("Search Vault")).FontSize(13.5)
+				Placeholder(T("Search title, artist, album")).Label(T("Search Library")).FontSize(13.5)
 			in.OnChange(func() { a.vault.selected = "" })
 			in.OnSubmit(func() {})
 		})
@@ -149,7 +182,7 @@ func (a *app) vaultPage(c *ui.Context) {
 				a.vault.selected = ""
 				a.vault.list.ScrollTo(0, ui.Start)
 			}
-			if pillButton(c.Key("vault-present"), iconCheck, T("Present"), p.hover, p.text).Clicked() {
+			if pillButton(c.Key("vault-present"), iconCheck, T("Available"), p.hover, p.text).Clicked() {
 				a.vault.filter, a.vault.availability = "", "present"
 				a.vault.selected = ""
 				a.vault.list.ScrollTo(0, ui.Start)
@@ -159,7 +192,7 @@ func (a *app) vaultPage(c *ui.Context) {
 				a.vault.selected = ""
 				a.vault.list.ScrollTo(0, ui.Start)
 			}
-			if pillButton(c.Key("vault-stat-error"), iconX, T("Stat error"), p.hover, p.text).Clicked() {
+			if pillButton(c.Key("vault-stat-error"), iconX, T("Needs Attention"), p.hover, p.text).Clicked() {
 				a.vault.filter, a.vault.availability = "", "error"
 				a.vault.selected = ""
 				a.vault.list.ScrollTo(0, ui.Start)
@@ -196,24 +229,41 @@ func (a *app) vaultActions(c *ui.Context) {
 				a.cancelVault()
 			}
 		} else {
-			label, icon := T("Run Audit"), iconRefresh
+			label, icon := T("Check Library"), iconRefresh
 			if a.vault.snapshot != nil {
-				label = T("Audit Again")
+				label = T("Check Again")
 			}
 			if pillButton(c.Key("run-vault"), icon, label, p.hover, p.text).Clicked() {
 				a.startVault()
 			}
 		}
-		export := pillButton(c.Key("export-vault"), iconDown, T("Export Report"), p.hover, p.text)
+		export := pillButton(c.Key("export-vault"), iconDown, T("Export Library Report"), p.hover, p.text)
 		if a.vault.snapshot == nil {
 			export.Disabled(true).Opacity(0.45)
+			ui.Text(c, T("Check your library before exporting")).FontSize(11.5).TextColor(p.muted)
 		}
 		if export.Clicked() {
 			a.exportVault()
 		}
+		if a.vault.snapshot != nil {
+			missing := 0
+			for _, track := range a.vault.snapshot.Tracks {
+				if !track.Cover {
+					missing++
+				}
+			}
+			covers := pillButton(c.Key("vault-covers"), iconSearch, T("Find Missing Covers"), p.hover, p.text)
+			if missing == 0 {
+				covers.Disabled(true).Description(T("Every indexed song has a cover"))
+			}
+			if covers.Clicked() {
+				a.enrichment.kind = enrich.ArtworkKind
+				a.startEnrichment(enrich.ArtworkKind)
+			}
+		}
 	})
 	if a.vault.snapshot != nil {
-		ui.Text(c, Tf("Snapshot: %s", a.vault.snapshot.AsOf.Local().Format("2006-01-02 15:04:05"))).
+		ui.Text(c, Tf("Checked: %s", a.vault.snapshot.AsOf.Local().Format("2006-01-02 15:04:05"))).
 			FontSize(11.5).TextColor(p.faint).Margin(8, 0, 0, 0)
 	}
 }
@@ -221,7 +271,7 @@ func (a *app) vaultActions(c *ui.Context) {
 func (a *app) vaultProgress(c *ui.Context) {
 	progress := a.vault.progress
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(0, 0, 14, 0).Children(func() {
-		ui.Text(c, progress.Stage).FontSize(12).TextColor(a.pal.muted).Grow(1)
+		ui.Text(c, vaultProgressStage(progress.Stage)).FontSize(12).TextColor(a.pal.muted).Grow(1)
 		ui.Text(c, fmt.Sprintf("%d / %d", progress.Done, progress.Total)).FontSize(12).TextColor(a.pal.muted)
 	})
 	if progress.Total > 0 {
@@ -231,19 +281,28 @@ func (a *app) vaultProgress(c *ui.Context) {
 	}
 }
 
+func vaultProgressStage(stage string) string {
+	switch stage {
+	case "indexing":
+		return T("Reading your music library…")
+	case "checking":
+		return T("Checking songs…")
+	default:
+		return T("Checking your library…")
+	}
+}
+
 func (a *app) vaultMetrics(c *ui.Context) {
 	metrics := []struct {
 		key   local.VaultMetricKey
 		title string
 	}{
 		{local.VaultTotal, T("Total Tracks")},
-		{local.VaultAvailable, T("Available Files")},
+		{local.VaultAvailable, T("Available")},
 		{local.VaultLyrics, T("Lyrics")},
 		{local.VaultCovers, T("Covers")},
-		{local.VaultMetadata, T("Metadata Issues")},
-		{local.VaultDuplicates, T("Suspected Duplicates")},
-		{local.VaultAudio, T("Indexed Audio Data")},
-		{local.VaultReplayGain, T("ReplayGain Values")},
+		{local.VaultMetadata, T("Missing Details")},
+		{local.VaultDuplicates, T("Possible Duplicates")},
 	}
 	w, _ := c.Size()
 	columns := 2
@@ -256,8 +315,12 @@ func (a *app) vaultMetrics(c *ui.Context) {
 			for _, metric := range metrics[start:end] {
 				value, present := a.vault.snapshot.Metrics[metric.key]
 				clickable := present && value.State == local.VaultKnown && value.Value != nil
+				status := T("Not scanned")
+				if clickable {
+					status = fmt.Sprintf("%d", *value.Value)
+				}
 				card := ui.ButtonBase(c.Key(metric.key)).Column().Gap(6).Grow(1).Basis(0).MinWidth(0).Height(104).Padding(13).
-					Radius(12).Border(1, a.pal.hairline).AlignItems(ui.Stretch).Justify(ui.Start).Label(metric.title).Disabled(!clickable)
+					Radius(12).Border(1, a.pal.hairline).AlignItems(ui.Stretch).Justify(ui.Start).Label(metric.title).Description(status).Disabled(!clickable)
 				card.Background(a.pal.surface)
 				if a.vault.filter == metric.key {
 					card.Border(1.5, a.pal.accent).Background(a.pal.accent.Alpha(0.08))
@@ -271,9 +334,6 @@ func (a *app) vaultMetrics(c *ui.Context) {
 					} else {
 						ui.Text(c, T("Not scanned")).FontSize(17).FontWeight(650).TextColor(a.pal.faint)
 					}
-					if present && value.Detail != "" {
-						ui.Text(c, value.Detail).FontSize(10.5).TextColor(a.pal.faint).SingleLine()
-					}
 				})
 				if card.Clicked() && clickable {
 					a.vault.filter = metric.key
@@ -284,38 +344,6 @@ func (a *app) vaultMetrics(c *ui.Context) {
 			}
 		})
 	}
-}
-
-func (a *app) vaultBatchPreview(c *ui.Context) {
-	metrics := a.vault.snapshot.Metrics
-	var missingCovers *int64
-	if metric := metrics[local.VaultCovers]; metric.Value != nil {
-		value := max(int64(0), int64(a.vault.snapshot.Total)-*metric.Value)
-		missingCovers = &value
-	}
-	rows := []struct {
-		label string
-		value *int64
-	}{
-		{T("Metadata issues"), metrics[local.VaultMetadata].Value},
-		{T("Cover lookup"), missingCovers},
-		{T("Duplicate review"), metrics[local.VaultDuplicates].Value},
-	}
-	panel := ui.Column(c).Padding(14).Gap(8).Radius(12).Background(a.pal.surface).Border(1, a.pal.hairline).Margin(0, 0, 12, 0)
-	panel.Children(func() {
-		ui.Text(c, T("Batch Change Preview")).FontSize(13).FontWeight(700)
-		ui.Text(c, T("Read-only impact estimate. No changes are applied.")).FontSize(11.5).TextColor(a.pal.muted)
-		for _, row := range rows {
-			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, row.label).FontSize(12).Grow(1)
-				if row.value != nil {
-					ui.Text(c, Tf("%d tracks", *row.value)).FontSize(12).FontWeight(650).TextColor(a.pal.accent)
-				} else {
-					ui.Text(c, T("Not scanned")).FontSize(12).TextColor(a.pal.faint)
-				}
-			})
-		}
-	})
 }
 
 func (a *app) vaultTracks() []local.VaultTrack {
@@ -332,7 +360,7 @@ func (a *app) vaultTracks() []local.VaultTrack {
 			continue
 		}
 		if query != "" {
-			text := strings.ToLower(track.Track.Name + "\n" + track.Track.ArtistNames() + "\n" + track.Track.Album.Name + "\n" + track.Path)
+			text := strings.ToLower(track.Track.Name + "\n" + track.Track.ArtistNames() + "\n" + track.Track.Album.Name)
 			if !strings.Contains(text, query) {
 				continue
 			}
@@ -369,6 +397,7 @@ func (a *app) vaultTrackList(c *ui.Context, tracks []local.VaultTrack) {
 	a.vault.list.Key = func(row int) any { return tracks[row].Track.ID }
 	ui.List(c.Key("vault-tracks"), &a.vault.list, len(tracks), func(row int) {
 		track := &tracks[row]
+		shown := a.displayTrack(&track.Track)
 		item := ui.ButtonBase(c.Key(track.Track.ID)).Height(62).Padding(8, 10).Gap(10).Radius(10).
 			AlignItems(ui.Center).FocusRing(false).Label(track.Track.Name).ContextMenu(a.songItems(&track.Track, ""))
 		if a.vault.selected == track.Track.ID {
@@ -377,7 +406,7 @@ func (a *app) vaultTrackList(c *ui.Context, tracks []local.VaultTrack) {
 			item.Background(a.pal.hover)
 		}
 		item.Children(func() {
-			a.cover(c, track.Track.Album.ImageURL, 84, 40, 6)
+			a.cover(c, shown.Album.ImageURL, 84, 40, 6)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 				ui.Text(c, track.Track.Name).FontSize(13).FontWeight(600).SingleLine()
 				ui.Text(c, track.Track.ArtistNames()).FontSize(11.5).TextColor(a.pal.muted).SingleLine()
@@ -397,9 +426,9 @@ func (a *app) vaultInspector(c *ui.Context) {
 	p := a.pal
 	panel := ui.Column(c.Key("vault-inspector")).Padding(16).Gap(12).Radius(14).Background(p.surface).Border(1, p.hairline)
 	panel.Children(func() {
-		ui.Text(c, T("Evidence")).FontSize(15).FontWeight(700)
+		ui.Text(c, T("Song Details")).FontSize(15).FontWeight(700)
 		if a.vault.selected == "" || a.vault.snapshot == nil {
-			ui.Text(c, T("Select a track to inspect its indexed evidence.")).FontSize(12.5).TextColor(p.muted)
+			ui.Text(c, T("Select a song to see its details.")).FontSize(12.5).TextColor(p.muted)
 			return
 		}
 		var selected *local.VaultTrack
@@ -410,7 +439,7 @@ func (a *app) vaultInspector(c *ui.Context) {
 			}
 		}
 		if selected == nil {
-			ui.Text(c, T("Select a track to inspect its indexed evidence.")).FontSize(12.5).TextColor(p.muted)
+			ui.Text(c, T("Select a song to see its details.")).FontSize(12.5).TextColor(p.muted)
 			return
 		}
 		track := &selected.Track
@@ -423,22 +452,20 @@ func (a *app) vaultInspector(c *ui.Context) {
 				a.pl.PlayTrack([]music.Track{*track}, 0)
 			}
 		}
-		a.vaultField(c, T("Stable Track ID"), track.ID)
-		a.vaultField(c, T("File"), selected.Path)
+		album := track.Album.Name
+		if album == "" {
+			album = T("Unknown")
+		}
+		a.vaultField(c, T("Album"), album)
 		a.vaultField(c, T("Availability"), a.vaultAvailability(selected))
 		a.vaultField(c, T("Lyrics"), a.vaultLyrics(selected))
-		a.vaultField(c, T("Cover"), Tf("%t", selected.Cover))
+		a.vaultField(c, T("Cover"), vaultCover(selected))
+		if !selected.Cover {
+			a.vaultField(c, T("Cover source"), vaultCoverSource(selected))
+		}
 		a.vaultField(c, T("Duration"), vaultDuration(track.Duration))
-		a.vaultField(c, T("Indexed Size"), vaultSize(selected.Size))
-		a.vaultField(c, T("Technical Parameters"), T("Not scanned"))
-		if selected.HasReplayGain {
-			a.vaultField(c, T("ReplayGain"), fmt.Sprintf("%.2f dB / %.2f dB", selected.Gain, selected.Peak))
-		}
-		if selected.DuplicateRecording {
-			ui.Text(c, T("Suspected duplicate recording; tracks are never merged automatically.")).FontSize(11.5).TextColor(p.danger)
-		}
-		if selected.DuplicateFile {
-			ui.Text(c, T("Suspected duplicate file identity; tracks are never merged automatically.")).FontSize(11.5).TextColor(p.danger)
+		if selected.DuplicateRecording || selected.DuplicateFile {
+			ui.Text(c, T("This may be a duplicate song.")).FontSize(11.5).TextColor(p.danger)
 		}
 		for _, issue := range selected.Issues {
 			ui.Text(c, a.vaultIssue(issue)).FontSize(11.5).TextColor(p.danger)
@@ -456,11 +483,11 @@ func (a *app) vaultField(c *ui.Context, label, value string) {
 func (a *app) vaultAvailability(track *local.VaultTrack) string {
 	switch track.Available {
 	case "present":
-		return T("Present")
+		return T("Available")
 	case "missing":
 		return T("Missing")
 	case "error":
-		return T("Stat error")
+		return T("Needs attention")
 	default:
 		return T("Unknown")
 	}
@@ -477,9 +504,33 @@ func (a *app) vaultLyrics(track *local.VaultTrack) string {
 	case "missing":
 		return T("Missing")
 	case "error":
-		return T("Read error")
+		return T("Lyrics could not be read")
 	default:
 		return T("Unknown")
+	}
+}
+
+func vaultCover(track *local.VaultTrack) string {
+	if track.Cover {
+		return T("Available")
+	}
+	return T("Missing")
+}
+
+// vaultCoverSource says why a missing cover is missing, using what the scan
+// recorded rather than guessing from the file name.
+func vaultCoverSource(track *local.VaultTrack) string {
+	switch track.CoverSource {
+	case "embedded":
+		return T("Embedded in the file")
+	case "sidecar":
+		return T("Beside the file")
+	case "none":
+		return T("No artwork in the file")
+	case "unreadable":
+		return T("Tags could not be read")
+	default:
+		return T("Not recorded yet")
 	}
 }
 
@@ -493,27 +544,25 @@ func (a *app) vaultIssueColor(track *local.VaultTrack) ui.Color {
 func (a *app) vaultIssue(issue local.VaultIssue) string {
 	switch issue {
 	case local.VaultMissingFile:
-		return T("The indexed file is missing")
+		return T("This song's file is missing")
 	case local.VaultStatError:
-		return T("The file could not be checked")
+		return T("This song could not be checked")
 	case local.VaultMissingLyrics:
 		return T("No lyrics were found")
 	case local.VaultInstrumental:
 		return T("Instrumental")
 	case local.VaultMissingCover:
-		return T("No indexed cover was found")
+		return T("No cover was found")
 	case local.VaultMissingArtist:
-		return T("Artist metadata is missing")
+		return T("Artist is missing")
 	case local.VaultMissingAlbum:
-		return T("Album metadata is missing")
+		return T("Album is missing")
 	case local.VaultMissingDuration:
-		return T("Duration metadata is missing")
-	case local.VaultDuplicateRecording:
-		return T("Suspected duplicate recording")
-	case local.VaultDuplicateFile:
-		return T("Suspected duplicate file")
+		return T("Song length is missing")
+	case local.VaultDuplicateRecording, local.VaultDuplicateFile:
+		return T("This may be a duplicate song.")
 	default:
-		return string(issue)
+		return T("This song needs attention.")
 	}
 }
 
@@ -525,16 +574,6 @@ func vaultDuration(ms int64) string {
 	return fmt.Sprintf("%d:%02d", int(d/time.Minute), int(d/time.Second)%60)
 }
 
-func vaultSize(size int64) string {
-	if size <= 0 {
-		return T("Unknown")
-	}
-	if size < 1<<20 {
-		return fmt.Sprintf("%.1f KiB", float64(size)/(1<<10))
-	}
-	return fmt.Sprintf("%.1f MiB", float64(size)/(1<<20))
-}
-
 func (a *app) exportVault() {
 	if a.vault.snapshot == nil {
 		return
@@ -544,7 +583,7 @@ func (a *app) exportVault() {
 		a.vault.failed = T("The report could not be prepared.")
 		return
 	}
-	name := "musme-vault-" + a.vault.snapshot.AsOf.Local().Format("2006-01-02") + ".json"
+	name := "musme-library-" + a.vault.snapshot.AsOf.Local().Format("2006-01-02") + ".json"
 	go func() {
 		path := saveVaultReport(a, name)
 		if path == "" {
@@ -556,7 +595,7 @@ func (a *app) exportVault() {
 				a.vault.failed = T("The report could not be saved.")
 				return
 			}
-			a.toast = T("Vault report exported")
+			a.toast = T("Library report exported")
 		})
 	}()
 }

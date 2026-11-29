@@ -28,11 +28,11 @@ func vaultTestApp() *app {
 			{Track: second, Path: filepath.Join("music", "second.mp3"), Available: "missing", Lyrics: "missing", Issues: []local.VaultIssue{local.VaultMissingFile, local.VaultMissingArtist, local.VaultMissingAlbum}},
 		},
 		Metrics: map[local.VaultMetricKey]local.VaultMetric{
-			local.VaultTotal:     {Key: local.VaultTotal, Value: &two, State: local.VaultKnown},
-			local.VaultAvailable: {Key: local.VaultAvailable, Value: &one, State: local.VaultKnown},
-			local.VaultCovers:    {Key: local.VaultCovers, Value: &one, State: local.VaultKnown},
-			local.VaultMetadata:  {Key: local.VaultMetadata, Value: &one, State: local.VaultKnown},
-			local.VaultAudio:     {Key: local.VaultAudio, State: local.VaultNotScanned, Detail: "No complete audio parameters"},
+			local.VaultTotal:      {Key: local.VaultTotal, Value: &two, State: local.VaultKnown},
+			local.VaultAvailable:  {Key: local.VaultAvailable, Value: &one, State: local.VaultKnown},
+			local.VaultCovers:     {Key: local.VaultCovers, Value: &one, State: local.VaultKnown},
+			local.VaultMetadata:   {Key: local.VaultMetadata, Value: &one, State: local.VaultKnown},
+			local.VaultDuplicates: {Key: local.VaultDuplicates, State: local.VaultNotScanned, Detail: "Complete RecordingID + FileID coverage 1/2; zero is not conclusive"},
 		},
 	}
 	a.vault.selected = "first"
@@ -42,6 +42,14 @@ func vaultTestApp() *app {
 func vaultReveal(t *testing.T, tt *ui.Tester, label string) {
 	t.Helper()
 	r, ok := tt.Find(label)
+	if !ok || r.W == 0 || r.H == 0 {
+		// Library tasks start collapsed and grow open over a moment; a test
+		// that asks for one opens it and lets the disclosure settle.
+		if err := tt.Click("More Library Options"); err == nil {
+			settled(tt)
+			r, ok = tt.Find(label)
+		}
+	}
 	if !ok {
 		t.Fatalf("missing %q: %q", label, tt.Texts())
 	}
@@ -52,14 +60,14 @@ func vaultReveal(t *testing.T, tt *ui.Tester, label string) {
 	}
 }
 
-// Compact Vault filters stay inside the window and remain clickable after scrolling.
+// Compact Music Library filters stay inside the window and remain clickable after scrolling.
 func TestVaultCompactFiltersRemainReachable(t *testing.T) {
 	a := vaultTestApp()
 	tt := ui.NewTester(a.view, 760, 800)
 	tt.Frame()
 	tt.Scroll(380, 500, 0, 520)
 	tt.Frame()
-	for _, label := range []string{"All Tracks", "Present", "Missing", "Stat error"} {
+	for _, label := range []string{"All Tracks", "Available", "Missing", "Needs Attention"} {
 		r, ok := tt.Find(label)
 		if !ok {
 			t.Fatalf("missing compact filter %q", label)
@@ -74,15 +82,43 @@ func TestVaultCompactFiltersRemainReachable(t *testing.T) {
 	}
 }
 
-// Vault distinguishes a measured zero from an unscanned metric on the real page.
+// Detailed library tasks stay collapsed by default and open through their disclosure.
+func TestVaultAdvancedOptionsAreDisclosed(t *testing.T) {
+	a := vaultTestApp()
+	tt := ui.NewTester(a.view, 1280, 850)
+	tt.Frame()
+	if a.vault.enrichmentOpen {
+		t.Fatal("detailed library tasks are open by default")
+	}
+	if _, ok := tt.Find("Update Library"); ok {
+		t.Fatal("detailed library tasks are visible before disclosure")
+	}
+	if err := tt.Click("More Library Options"); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	if !a.vault.enrichmentOpen {
+		t.Fatal("disclosure did not open the library tasks")
+	}
+	if _, ok := tt.Find("Update Library"); !ok {
+		t.Fatal("disclosed library tasks are unavailable")
+	}
+}
+
+// Music Library distinguishes a measured zero from an unscanned metric on the real page.
 func TestVaultMetricsShowZeroAndUnknown(t *testing.T) {
 	a := vaultTestApp()
 	zero := int64(0)
 	a.vault.snapshot.Metrics[local.VaultLyrics] = local.VaultMetric{Key: local.VaultLyrics, Value: &zero, State: local.VaultKnown}
 	tt := ui.NewTester(a.view, 1280, 850)
 	tt.Frame()
-	if !tt.HasText("0") || !tt.HasText("Not scanned") || !tt.HasText("No complete audio parameters") {
-		t.Fatalf("Vault metrics: %q", tt.Texts())
+	lyrics, ok := tt.AccessByRole(ui.RoleButton, "Lyrics")
+	if !ok || lyrics.Disabled || lyrics.Description != "0" {
+		t.Fatalf("measured zero is not exposed on Lyrics: %+v, present=%v", lyrics, ok)
+	}
+	duplicates, ok := tt.AccessByRole(ui.RoleButton, "Possible Duplicates")
+	if !ok || !duplicates.Disabled || duplicates.Description != "Not scanned" {
+		t.Fatalf("unscanned duplicates are not exposed: %+v, present=%v", duplicates, ok)
 	}
 }
 
@@ -91,7 +127,7 @@ func TestVaultUnscannedMetricDoesNotFilter(t *testing.T) {
 	a := vaultTestApp()
 	tt := ui.NewTester(a.view, 1280, 850)
 	tt.Frame()
-	if err := tt.Click("Indexed Audio Data"); err != nil {
+	if err := tt.Click("Possible Duplicates"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -100,51 +136,70 @@ func TestVaultUnscannedMetricDoesNotFilter(t *testing.T) {
 	}
 }
 
-// Clicking a metric filters the track list, and selecting a row shows its indexed evidence.
-func TestVaultMetricFilterAndEvidence(t *testing.T) {
+// Clicking a metric filters the track list, and selecting a row opens that song's details.
+func TestVaultMetricFilterAndSongDetails(t *testing.T) {
 	a := vaultTestApp()
 	tt := ui.NewTester(a.view, 1280, 850)
 	tt.Frame()
-	if err := tt.Click("Metadata Issues"); err != nil {
+	if err := tt.Click("Missing Details"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if tt.HasText("First Song") || !tt.HasText("Second Song") {
-		t.Fatalf("metadata filter shows %q", tt.Texts())
+	if a.vault.filter != local.VaultMetadata || tt.HasText("First Song") || !tt.HasText("Second Song") {
+		t.Fatalf("missing-details filter=%q shows %q", a.vault.filter, tt.Texts())
 	}
 	vaultReveal(t, tt, "Second Song")
 	if err := tt.Click("Second Song"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	for _, label := range []string{"Evidence", "Stable Track ID", "second", "Missing", "Artist metadata is missing"} {
-		if !tt.HasText(label) {
-			t.Errorf("evidence missing %q: %q", label, tt.Texts())
-		}
+	if a.vault.selected != "second" {
+		t.Fatalf("selected %q, want second", a.vault.selected)
+	}
+	selected := &a.vault.snapshot.Tracks[1]
+	if got := a.vaultAvailability(selected); got != "Missing" {
+		t.Fatalf("availability = %q, want Missing", got)
+	}
+	if got := a.vaultIssue(local.VaultMissingArtist); got != "Artist is missing" {
+		t.Fatalf("missing-artist issue = %q", got)
+	}
+	vaultReveal(t, tt, "Song Details")
+	if !tt.HasText("Artist is missing") || !tt.HasText("Album is missing") {
+		t.Fatalf("song details omit its issues: %q", tt.Texts())
 	}
 }
 
-// Vault search looks through real title, artist, album, and path fields.
+// Music Library search matches title, artist and album, but not file paths.
 func TestVaultSearchFiltersTracks(t *testing.T) {
 	a := vaultTestApp()
-	a.vault.selected = ""
+	for query, want := range map[string]string{
+		"First Song": "first",
+		"Artist":     "first",
+		"Album":      "first",
+		"second.mp3": "",
+	} {
+		a.vault.query = query
+		tracks := a.vaultTracks()
+		if want == "" {
+			if len(tracks) != 0 {
+				t.Errorf("query %q matched %d tracks", query, len(tracks))
+			}
+			continue
+		}
+		if len(tracks) != 1 || tracks[0].Track.ID != want {
+			t.Errorf("query %q matched %+v, want %q", query, tracks, want)
+		}
+	}
+	a.vault.query, a.vault.selected = "second.mp3", ""
 	tt := ui.NewTester(a.view, 900, 760)
 	tt.Frame()
-	vaultReveal(t, tt, "Search Vault")
-	if err := tt.Click("Search Vault"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Type("second.mp3")
-	tt.Frame()
-	if tt.HasText("First Song") || !tt.HasText("Second Song") {
-		t.Fatalf("Vault search shows %q", tt.Texts())
-	}
-	if r, ok := tt.Find("Search Vault"); !ok || r.X < -0.5 || r.X+r.W > 900.5 {
+	vaultReveal(t, tt, "Search Library")
+	if r, ok := tt.Find("Search Library"); !ok || r.X < -0.5 || r.X+r.W > 900.5 {
 		t.Fatalf("compact search is outside the window: %v, present=%v", r, ok)
 	}
 }
 
-// Missing and stat-error pills filter real availability without implying repairs.
+// Missing and needs-attention pills filter real availability without implying repairs.
 func TestVaultAvailabilityFilters(t *testing.T) {
 	a := vaultTestApp()
 	a.vault.selected = ""
@@ -155,19 +210,16 @@ func TestVaultAvailabilityFilters(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if tt.HasText("First Song") || !tt.HasText("Second Song") {
-		t.Fatalf("missing filter shows %q", tt.Texts())
+	if a.vault.availability != "missing" || tt.HasText("First Song") || !tt.HasText("Second Song") {
+		t.Fatalf("missing filter=%q shows %q", a.vault.availability, tt.Texts())
 	}
-	vaultReveal(t, tt, "Stat error")
-	if err := tt.Click("Stat error"); err != nil {
+	vaultReveal(t, tt, "Needs Attention")
+	if err := tt.Click("Needs Attention"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if tt.HasText("First Song") || tt.HasText("Second Song") || !tt.HasText("No tracks match this view") {
-		t.Fatalf("stat-error filter shows %q", tt.Texts())
-	}
-	if !tt.HasText("Batch Change Preview") || !tt.HasText("No changes are applied.") {
-		t.Fatalf("read-only preview is not explicit: %q", tt.Texts())
+	if a.vault.availability != "error" || tt.HasText("First Song") || tt.HasText("Second Song") || !tt.HasText("No tracks match this view") {
+		t.Fatalf("needs-attention filter=%q shows %q", a.vault.availability, tt.Texts())
 	}
 }
 
@@ -201,12 +253,12 @@ func TestVaultExportReport(t *testing.T) {
 	if report.Total != 2 || len(report.Tracks) != 2 || report.Tracks[0].Track.ID != "first" {
 		t.Fatalf("exported report: %+v", report)
 	}
-	if a.toast != "Vault report exported" {
+	if a.toast != "Library report exported" {
 		t.Fatalf("toast %q", a.toast)
 	}
 }
 
-// Opening Vault runs a real read-only snapshot and publishes a measured empty library.
+// Opening Music Library runs a real read-only check and publishes a measured empty library.
 func TestVaultLoadsReadOnlySnapshot(t *testing.T) {
 	a := newTestApp()
 	a.local = local.New(t.TempDir())
@@ -223,12 +275,12 @@ func TestVaultLoadsReadOnlySnapshot(t *testing.T) {
 	}
 	tt := ui.NewTester(a.view, 1100, 760)
 	tt.Frame()
-	if !tt.HasText("Vault") || !tt.HasText("0") {
-		t.Fatalf("Vault page shows %q", tt.Texts())
+	if total, ok := tt.AccessByRole(ui.RoleButton, "Total Tracks"); !ok || total.Description != "0" {
+		t.Fatalf("empty library total is not exposed: %+v, present=%v", total, ok)
 	}
 }
 
-// Playback from Vault uses the selected indexed track and its stable source ID.
+// Playback from Music Library uses the selected indexed track and its stable source ID.
 func TestVaultPlayUsesSelectedTrack(t *testing.T) {
 	a := vaultTestApp()
 	first := a.vault.snapshot.Tracks[0].Track
@@ -265,7 +317,7 @@ func TestVaultRejectsObsoleteAuditCompletion(t *testing.T) {
 	}
 }
 
-// Cancel stops an active audit, and Run Audit starts a fresh read-only snapshot.
+// Cancel stops an active check, and Check Library starts a fresh read-only snapshot.
 func TestVaultCancelAndRetry(t *testing.T) {
 	a := newTestApp()
 	a.route = route{page: pageVault, src: "fake"}
@@ -274,8 +326,8 @@ func TestVaultCancelAndRetry(t *testing.T) {
 	a.vault.progress = local.VaultProgress{Stage: "checking", Done: 2, Total: 5}
 	tt := ui.NewTester(a.view, 1100, 760)
 	tt.Frame()
-	if !tt.HasText("checking") || !tt.HasText("2 / 5") {
-		t.Fatalf("audit progress is missing: %q", tt.Texts())
+	if !tt.HasText("Checking songs…") || tt.HasText("checking") || !tt.HasText("2 / 5") {
+		t.Fatalf("library check progress is missing or raw: %q", tt.Texts())
 	}
 	if err := tt.Click("Cancel"); err != nil {
 		t.Fatal(err)
@@ -285,7 +337,7 @@ func TestVaultCancelAndRetry(t *testing.T) {
 		t.Fatal("Cancel left the audit loading")
 	}
 	ch := posts(a)
-	if err := tt.Click("Run Audit"); err != nil {
+	if err := tt.Click("Check Library"); err != nil {
 		t.Fatal(err)
 	}
 	until(t, ch, func() bool { return a.vault.snapshot != nil })
