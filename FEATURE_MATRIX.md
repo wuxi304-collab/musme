@@ -1,98 +1,202 @@
-# musme Design & Experience — Feature Matrix
+# FEATURE_MATRIX — musme 2.0
 
-**Status:** D0 capability inventory with D1–D5 implementation evidence. Measured design checks pass; native DPI/audio/hardware limits are explicit in `DESIGN_ACCEPTANCE.md`.
+**Status vocabulary** (only these words are used):
 
-## 1. Reading the matrix
+- **VERIFIED** — implemented and covered by a test or measurement that was run for this matrix.
+- **IMPLEMENTED** — real code and real behaviour; not re-measured in this pass.
+- **PARTIAL** — some real capability, with named gaps.
+- **UI_ONLY** — a surface exists without the capability behind it.
+- **NOT_IMPLEMENTED** — no capability.
+- **BLOCKED** — cannot proceed on this platform/tree without a prerequisite.
 
-- **Must** means the Design & Experience acceptance depends on it.
-- **Optional** means it may remain unavailable if the UI says so truthfully.
-- **Skip consequence** states what is lost or what must be shown instead; it prevents a missing capability from being disguised as a completed one.
+A menu entry, card or switch never makes a row IMPLEMENTED.
 
-## 2. Playback and library
+## P0 — Audit
 
-| Capability | Must? | Current evidence | Design-iteration target | Skip consequence |
-|---|---|---|---|---|
-| Real local playback | Yes | `RELEASE_ACCEPTANCE.md` §2: decoder/device/clock tests PASS; audible listening NOT_TESTED | Preserve the existing engine and shared player state | Cannot ship the player as audibly verified |
-| Stable track ID | Yes | `RELEASE_ACCEPTANCE.md` §3: UUID migration, rename/move and favorites PASS | Use IDs for favorite, queue and history | Favorites/playlists can attach to the wrong file |
-| Output device selection | Yes | `RELEASE_ACCEPTANCE.md` §4: enumeration, pinning and persistence PASS | D2 Signal opens Settings → Playback; real click-route test PASS | Users cannot choose a real endpoint |
-| Hot-plug recovery | No | §4: NOT_TESTED, one render endpoint | Keep error/fallback truthful | Must remain NOT_TESTED; do not claim support |
-| WASAPI exclusive / bit-perfect | No | §4: not attempted | Hide or mark unsupported | Never label shared mode as bit-perfect |
-| Progress seek | Yes | §2 seek test plus D5 click/keyboard regressions `-count=5` | Click/drag/keyboard with preview/commit separation | Core player interaction is incomplete |
-| Queue and transport | Yes | Existing native player bar; D4 drawer/action/focus/history tests `-count=5` | One shared model across bar/stage/drawer; stable row identity, preserved Previous history, current-audio protection and radio termination on every real edit | UI can show contradictory playback state, focus the wrong song or restart the current song |
-| Favorites and playlists | Yes | §3: stable ID behavior PASS; D2 recent-card actions PASS | Real actions on home, rows and stage | Home actions become decorative |
-| Real cover artwork | Yes | Existing artwork cache and source data | Track/album art or original placeholder | Do not use concept-image covers |
-| Audible listening | Yes for release | §2.1: NOT_TESTED | User listening check on an isolated build | Keep build `1.0.3-dev`; no audible PASS claim |
+| Capability | Status | Evidence / gap |
+|---|---|---|
+| Source, module and data-flow audit | VERIFIED | `PRODUCT_AUDIT.md`, read against the tree |
+| Baseline test run | VERIFIED | `go test ./internal/...` run; i18n failure found and fixed |
+| Simplified Chinese catalog complete | VERIFIED | `internal/i18n` catalog test passes after adding 115 keys |
+| Cover failure provenance | VERIFIED | `CoverSource` recorded by scan, exposed by `VaultSnapshot`, test `TestCoverProvenance` |
+| Cover failure counts on the user's library | PARTIAL | Measurement now exists; the library is outside this workspace, so no count is claimed here |
+| Feature matrix | IMPLEMENTED | this file |
 
-## 3. Signal / quality truthfulness
+## P1 — Design system
 
-| Capability | Must? | Current evidence | Design-iteration target | Skip consequence |
-|---|---|---|---|---|
-| Source format | Yes | Existing local/source metadata | D2 uses decoded format or source-declared stream type; suffix is not quality evidence | Show Unknown; never infer lossless |
-| Decoded PCM | Yes when known | Player metrics expose stream/device data | D2 shows real sample rate/channels/format only after local decoded frames exist | Show Unknown before decoding and for remote sources |
-| DSP / resampling | Yes when known | DSP/PEQ not implemented; endpoint format is measured | D2 marks DSP/PEQ Not implemented and reports endpoint conversion, not app-side resampling | Mark not implemented/unknown |
-| Output API / negotiated format | Yes | §4: WASAPI mix format measured | D2 shows actual API and negotiated format only after local decoding | Do not copy values from concept art |
-| Device name | Yes | §4: real endpoint enumeration | D2 inspector plus Output Settings route to existing picker | Show Unknown until measured; never claim exclusive/bit-perfect |
-| Quality detail surface | Yes | D2 native Signal popover; logic and visible-geometry tests PASS | Source-declared quality plus measured playback fields; D5 real-audio chain PASS | No fake quality badge; audible/native multi-DPI checks remain NOT_TESTED |
+| Capability | Status | Evidence / gap |
+|---|---|---|
+| Light / Dark / System themes | IMPLEMENTED | `settings.Appearance`, MyGo theme, `paletteFor` |
+| Album Adaptive theme | NOT_IMPLEMENTED | no palette derivation from the current cover in the shell |
+| Reduced Motion | IMPLEMENTED | desktop preference + `motionSuspended` |
+| Performance Mode | PARTIAL | `LowPower` stops decorative work; no 2.0 frame-budget measurement |
+| Colour, spacing, radius, type, motion tokens | PARTIAL | `internal/app/tokens.go`; used by page headings and section titles, not yet by every component |
+| High contrast | IMPLEMENTED | `applyDesignTheme` strengthens border, muted text and focus |
+| Keyboard focus visibility | IMPLEMENTED | shared focus ring tokens; component-level tests exist |
+| 20 core components | PARTIAL | 16 implemented, 3 partial, 1 absent; see `COMPONENT_LIBRARY.md` |
+| Breadcrumb | NOT_IMPLEMENTED | back/forward exist, no hierarchy trail |
+| One icon set | IMPLEMENTED | `icons.go` |
 
-## 4. Lyrics
+## P2 — Home
 
-| Capability | Must? | Current evidence | Design-iteration target | Skip consequence |
-|---|---|---|---|---|
-| QRC / Folia / enhanced LRC / TTML | Yes | `RELEASE_ACCEPTANCE.md` §1.4 and lyric tests | Reuse existing parsers | Do not build a second parser |
-| Bilingual lyrics | Yes | Existing parser tests | Original/translation toggle | Mark unavailable if source lacks translation |
-| Timed seek | Yes | D5 real lyric click seeks timestamp plus offset and relocates the row, `-count=5` | Click valid timestamp, immediate relocation | Untimed text must not seek |
-| Per-word timing | Optional | D3 parser support exists for supported sources | D3 uses only real word timestamps | Fall back to per-line; never synthesize timing |
-| Offset | Yes | Existing lyric offset capability | D3 persists app-level offset and applies it to pane/stage lyric clocks | Do not modify music files without authorization |
-| Sidecar/tag editing | Optional | No writer is implemented in this iteration | Remain unavailable; draft explicitly says memory only | Do not simulate a file write or modify real music files |
-| Reading size / alignment | Yes | D3 persisted settings and rendered lyric geometry test | Small/Medium/Large and Automatic/Left/Center | Keep the previous readable default; do not claim the control works without rendered geometry |
-| In-memory draft | Yes | D3 preview/apply/discard/undo/audition tests | Session-only edits keyed by source and stable track ID | Never write a sidecar or audio tag without separate authorization |
-| Instrumental / missing distinction | Yes | Parser/model states need UI mapping | Separate empty and instrumental states | Do not show a generic error or fake lyrics |
+| Capability | Status | Evidence / gap |
+|---|---|---|
+| Compact Continue Listening | PARTIAL | real player state, but 248 px hero and 168 px cover remain |
+| Daily Mix | NOT_IMPLEMENTED | no rule-based mixes from the catalog |
+| Artist Spotlight | NOT_IMPLEMENTED | artist pages exist; Home has no spotlight |
+| Recently Added | IMPLEMENTED | `local.Home` section, 20-track cap |
+| Hi-Fi Collection | NOT_IMPLEMENTED | container format is not stored in the index yet |
+| Rediscover | NOT_IMPLEMENTED | no never-played rule |
+| Listening Journal entry | NOT_IMPLEMENTED | no play timestamps |
+| Adaptive column layout / max width | PARTIAL | grids adapt; page column has no cap |
+| Technical metrics out of the visual centre | NOT_IMPLEMENTED | two 292 px cards remain beside the hero |
+| Duplicate welcome copy removed | NOT_IMPLEMENTED | three welcoming lines remain |
 
-## 5. Vault / audit
+## P3 — Playback centre
 
-| Capability | Must? | Current evidence | Design-iteration target | Skip consequence |
-|---|---|---|---|---|
-| Read-only library audit | Yes | `LIBRARY_AUDIT.md` and local index; D4 `internal/local/vault.go` plus app tests | Snapshot existing immutable catalog, check indexed paths/lyrics, report progress/cancel/retry | Keep existing audit entry; no invented summary or rescan |
-| Metric filtering | Yes | D4 metric, availability, search and compact-geometry tests `-count=5` | Measured metric opens matching filtered records; unscanned cards are intentionally disabled; filters compose with real availability | A measured metric must not be a dead button; an unscanned metric must not pretend to be a zero-valued filter |
-| Unknown vs zero | Yes | D4 local/app tests distinguish non-nil zero from nil `notScanned`; unreadable lyrics stay errors | Explicit Unknown/未扫描 and 0 | Never render missing or unreadable data as zero/missing |
-| Duplicate detection | Optional | D4 RecordingID/FileID group tests; incomplete identity makes a zero inconclusive | Read-only suspected-duplicate list with coverage disclosed | Never auto-merge or claim complete duplicate coverage without both IDs |
-| File availability / technical metadata | Yes when scanned | D4 live `os.Stat`; indexed duration/size/gain only | Show scanned evidence and timestamp; codec/sample rate/channels remain not scanned | Mark not scanned |
-| Batch change preview | Yes | D4 read-only impact estimate and visible no-change warning | Preview affected counts without mutating files | No delete/move/re-encode/upload action |
-| Batch mutation / deletion | No | Not implemented; Vault has no writer or merge path | Remain unavailable | No delete/move/re-encode/upload action |
-| Report export | Optional | D4 selected-path JSON export test and stable lower-camel keys | Export the existing snapshot with `0o600` permissions | Mark unavailable rather than simulate progress |
+| Capability | Status | Evidence / gap |
+|---|---|---|
+| Shared player state | IMPLEMENTED | `player.Player` feeds bar, stage, queue, notch |
+| Cover, title, artist, like | IMPLEMENTED | `ui_player.go` |
+| Transport, shuffle, repeat | IMPLEMENTED | `transport` |
+| Progress bar | IMPLEMENTED | `scrubber` with preview/commit split |
+| Real waveform | NOT_IMPLEMENTED | only live FFT bands exist; no waveform data |
+| Truthful quality badge | IMPLEMENTED | `qualityBadge` + signal fields |
+| Output device entry | IMPLEMENTED | Settings → Playback and Signal |
+| Queue drawer | IMPLEMENTED | `ui_queue.go` |
+| Lyrics entry | IMPLEMENTED | bar and Home open lyrics pane |
+| Mini player | PARTIAL | notch quick player exists on macOS; no general mini window |
+| Always-on-top | PARTIAL | platform window option exists; not exposed as a tested setting in 2.0 |
+| Global shortcuts | IMPLEMENTED | space, back/forward, ⌘/Ctrl+F, ⌘/Ctrl+K, media keys |
+| Full-screen stage from cover | IMPLEMENTED | `nowPlayingLayer` with morph and reduced-motion fallback |
 
-## 6. Lens / command palette
+## P4 — Enrichment
 
-| Capability | Must? | Current evidence | Design-iteration target | Skip consequence |
-|---|---|---|---|---|
-| Ctrl+K local palette | Yes | D4 `TestLensShortcutAndFocus`, `-count=5`; Ctrl on Windows, Cmd on macOS | App-scoped command with existing shortcut handling | Omit only with documented shortcut conflict |
-| Song/album/artist/playlist search | Yes | D4 real `music.Source.Search` integration and playback tests | Reuse real search and stable IDs; track context menu uses real queue actions | Do not show unverified commands |
-| Settings commands | Yes | D4 command model opens existing settings pages and capability-gated sections | Open real pages/actions | No placeholder command rows |
-| Keyboard navigation | Yes | D4 Up/Down/Enter/Escape, compact command geometry and focus tests `-count=5`; native window-manager restoration NOT_TESTED | Native list/input behavior; close restores prior focus where the platform supports it | Palette is not acceptable; unmeasured native focus restoration must stay NOT_TESTED |
-| Debounce / stale results | Yes | D4 rebuild keeps one pending timer; old query/closed/source replies and Escape/backdrop cleanup rejected `-count=5` | 220 ms debounce and generation/source/query guards | Running `Source.Search` calls have no context and cannot be aborted; stale replies must never execute |
-| LLM / network assistant | No | Not part of the product | None | Do not add a resident service |
+| Capability | Status | Evidence / gap |
+|---|---|---|
+| LRCLIB lyrics provider | IMPLEMENTED | `enrichment/lrclib.go` |
+| MusicBrainz recording + album | IMPLEMENTED | `musicbrainz.go` |
+| Cover Art Archive artwork | IMPLEMENTED | `coverart.go` |
+| Wikimedia Commons artist images | IMPLEMENTED | `commons.go` |
+| Wikidata artist profile | IMPLEMENTED | `wikidata.go` |
+| Provider interface | IMPLEMENTED | typed results, provenance, match decision |
+| New-track discovery | IMPLEMENTED | scan `newTracks` → automatic pass |
+| Missing lyrics fill | IMPLEMENTED | automatic + manual |
+| Missing cover fill | IMPLEMENTED | automatic + Vault action added in P0 |
+| Per-word lyric upgrade | PARTIAL | synced lyrics are used when offered; no explicit quality ladder |
+| Artist image gallery | IMPLEMENTED | gallery pool, favorites, import |
+| Artist / album profile fill | PARTIAL | providers exist; pages show what is available, not a complete profile |
+| Next-track prefetch | NOT_IMPLEMENTED | — |
+| Incremental scan | IMPLEMENTED | unchanged-file reuse in `scan.go` |
+| Parallel work | IMPLEMENTED | bounded file readers; provider calls rate-limited |
+| Cache | IMPLEMENTED | disk cache, 2 GB budget, usage display |
+| Failure retry | PARTIAL | review retry and next run; no per-track backoff |
+| Manual candidate choice | PARTIAL | review accept/ignore; no multi-candidate browser |
+| User lock | PARTIAL | bound identity + accepted decisions; no per-field lock UI |
+| Offline fallback | IMPLEMENTED | cached answers, explicit offline state |
+| Writes to music files | NOT_IMPLEMENTED (by design) | no tag/cue/art writer |
+| Paid APIs | NOT_IMPLEMENTED | none used |
+| Audio upload | NOT_IMPLEMENTED | never uploaded |
+| Repo licence review | PARTIAL | LDDC GPL-3.0, Artist Slideshow GPL-2.0, LRCLIB MIT, musicmeta Apache-2.0 confirmed; no code copied, so no copyleft obligation is introduced |
 
-## 7. Pulse / Flow / Lab
+## P5 — Cinema stage
 
-| Capability | Must? | Current evidence | Design-iteration target | Skip consequence |
-|---|---|---|---|---|
-| Hover/selection micro-interaction | Yes | MyGo animation API available | 120/160 ms, reduced-motion aware | Immediate state change is acceptable fallback |
-| Drawer transition | Yes | D4 queue drawer uses the native 220 ms enter/exit transition and direct reduced-motion path; D5 Stage active-frame p95 1.1 ms | 220 ms, reversible, stop when settled | Direct display under reduced motion |
-| Cover-to-stage | Yes | Existing playback stage | 320 ms reversible transition | No positional animation under reduced motion |
-| Real audio-reactive visual | Optional | No safe UI sampling point confirmed | Only real PCM, bounded and off audio thread | Static progress plus “not implemented” |
-| Smoke progress / smoke background | Optional | Existing three Lab toggles | Preserve persisted compatibility, default off | Do not silently remove user settings |
-| Economy mode | Yes | D3 Energy Saver setting and reduced-motion frame test | Stop fog, smoke, sparks and cover morphs; playback/seeking continue | Reduced motion remains mandatory |
-| Lab preview | Yes | D3 Demo preview, compact geometry test and screenshots | Synthetic content marked Demo; preview-first below 820 px | Do not send fake state to player |
-| Restore defaults | Yes | D3 scoped-reset behavior test | Reset visual/lyric Lab settings only | Never reset volume, device, offset, security or source settings |
-| Stable ID / secret / source verification toggles | No | Security mechanisms already implemented | Read-only status in relevant pages | Must not become disableable experiments |
+| Capability | Status | Evidence / gap |
+|---|---|---|
+| Album mode | IMPLEMENTED | cover-centred Now Playing |
+| Artist photo mode | PARTIAL | gallery media exists; timed crossfade needs 2.0 work |
+| Lyrics mode | IMPLEMENTED | timed lyrics share the player clock |
+| Minimal mode | PARTIAL | reduced visual modes exist; not a named user mode |
+| Artist + Lyrics mix | NOT_IMPLEMENTED | — |
+| Photo interval / crossfade | PARTIAL | gallery has transitions; fixed 12 s rotation not wired |
+| Theme colour from artwork | IMPLEMENTED | `dominantColor` and backdrop |
+| Full screen | IMPLEMENTED | stage layer |
+| Mini / screensaver | PARTIAL | notch mini player; no screensaver |
+| Quick track-change cancellation | PARTIAL | media requests are generation-guarded; needs a dedicated test |
 
-## 8. Security and release constraints
+## P6 — Artist and album pages
 
-| Capability | Must? | Current evidence | Design-iteration target | Skip consequence |
-|---|---|---|---|---|
-| Plugin source verification | Yes | `PLUGIN_SUPPLY_CHAIN_REPORT.md` | Keep enforced and auditable | No release with weakened verification |
-| Secret encryption | Yes | `SECRET_STORE_REPORT.md` | Keep storage sealed | No plaintext credential migration regression |
-| Real library read-only | Yes | `FILE_INTEGRITY_DIFF.md` | Before/after scan snapshot | Stop and investigate any modification |
-| No cgo | Yes | Go module and build baseline | Preserve `CGO_ENABLED=0` builds | Do not introduce native dependencies |
-| Existing release gates | Yes | `RELEASE_ACCEPTANCE.md` | Inherit, do not replace | Design acceptance cannot override release acceptance |
-| Formal version bump / publish | No | Current `1.0.3-dev` | Keep Design & Experience dev label | No unauthorized release |
+| Capability | Status | Evidence / gap |
+|---|---|---|
+| Artist portrait / banner | PARTIAL | image from provider gallery when present |
+| Biography and source | PARTIAL | Wikidata profile provider; UI surface limited |
+| Photo gallery | IMPLEMENTED | gallery viewer |
+| Local songs / albums timeline | IMPLEMENTED | `ui_artist.go` |
+| Collaborations | NOT_IMPLEMENTED | no relation data |
+| Credits (writer/composer) | NOT_IMPLEMENTED | tags do not carry it into the model |
+| Recording versions | NOT_IMPLEMENTED | duplicate identity exists; no version comparison UI |
+| Album page, track list, quality | IMPLEMENTED | `ui_album.go` |
+| Version comparison | NOT_IMPLEMENTED | — |
+| Never disguise unowned tracks | VERIFIED | unavailable tracks render as unavailable; no fake play |
+
+## P7 — Audio
+
+| Capability | Status | Evidence / gap |
+|---|---|---|
+| AudioBackend abstraction | PARTIAL | player device layer exists; no named backend interface for exclusive modes |
+| Windows device selection | IMPLEMENTED | device manager, persistence |
+| WASAPI shared | IMPLEMENTED | default endpoint path |
+| WASAPI exclusive / bit-perfect | BLOCKED | not verified in this tree |
+| Signal path fields | IMPLEMENTED | source/decoded/device distinction; unknown stays unknown |
+| Gapless | NOT_IMPLEMENTED | — |
+| ReplayGain | PARTIAL | track gain applied; no verified album mode |
+| PEQ / AutoEQ | NOT_IMPLEMENTED | — |
+| CUE | NOT_IMPLEMENTED | — |
+| Fidelity verdicts | PARTIAL | CLEAN/SUSPECT/INCONCLUSIVE/CORRUPTED model exists in docs; not wired to a 2.0 surface |
+| Real waveform / spectrum | PARTIAL | spectrum real; waveform absent |
+
+## P8 — Discovery and journal
+
+| Capability | Status | Evidence / gap |
+|---|---|---|
+| Rule-based playlists | NOT_IMPLEMENTED | no engine |
+| Explainable rules | NOT_IMPLEMENTED | — |
+| BPM / key / mood | NOT_IMPLEMENTED | no such tags or analysis; must not be invented |
+| Listening journal | NOT_IMPLEMENTED | no play timestamps or event log |
+| Valid-play threshold | NOT_IMPLEMENTED | — |
+
+## P9 — Motion
+
+| Capability | Status | Evidence / gap |
+|---|---|---|
+| Hover / selection timing | IMPLEMENTED | 120/160 ms tokens |
+| Drawer transition | IMPLEMENTED | queue drawer |
+| Shared element cover → stage | IMPLEMENTED | bar cover to stage |
+| Inspector / context menu / palette | IMPLEMENTED | native layers |
+| Skeleton | IMPLEMENTED | `ui_skeleton.go` |
+| Toast | IMPLEMENTED | `c.Toast` |
+| Undo | PARTIAL | queue and draft undo paths exist; no general undo |
+| No idle frame loops | PARTIAL | `perf_test.go` covers existing views; 2.0 surfaces not measured |
+
+## P10 — Settings and lab
+
+| Capability | Status | Evidence / gap |
+|---|---|---|
+| Categorised settings | IMPLEMENTED | `ui_settings.go` |
+| Quality / lyrics / enrichment / library sections | IMPLEMENTED | existing pages |
+| Lab with real preview | IMPLEMENTED | `ui_lab.go`, Demo-labelled |
+| Lab performance impact | PARTIAL | copy exists; no per-toggle measurement |
+| Restore defaults | IMPLEMENTED | scoped reset |
+| No fake switches | VERIFIED | enrichment toggles bind to real services; unimplemented DSP has no switch |
+| Security gates unchanged | VERIFIED | plugin verification and secret store untouched |
+
+## P11 — Quality and evidence
+
+| Capability | Status | Evidence / gap |
+|---|---|---|
+| Real screenshots for every surface | PARTIAL | D2–D5 exist; no 2.0 capture set |
+| 100/125/150/200% DPI matrix | PARTIAL | earlier 125% stage evidence; 2.0 not captured |
+| Light / dark / adaptive | PARTIAL | light/dark exist; adaptive absent |
+| Behaviour tests for new work | VERIFIED | cover provenance and catalog gate tests added |
+| Start-up / memory / CPU comparison | PARTIAL | earlier baselines exist; 2.0 numbers not measured, so none are claimed |
+| Audible playback | BLOCKED | evidence gate: no listening session was performed in this environment |
+
+## Release gates
+
+| Gate | Status |
+|---|---|
+| Test suite green | VERIFIED for the packages run in this pass |
+| Windows build | see `RELEASE_ACCEPTANCE.md` |
+| SHA256SUMS | see `RELEASE_ACCEPTANCE.md` |
+| No file modification | VERIFIED by design: enrichment writes cache only; scan reads |
+| Version remains a dev build | VERIFIED; no stable release is claimed |

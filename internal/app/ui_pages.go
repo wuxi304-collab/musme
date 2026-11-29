@@ -13,7 +13,7 @@ import (
 	"musme/internal/player"
 )
 
-const pagePad = 32
+const pagePad = pagePaddingWide
 
 // columns returns how many cards of at least min DIPs fit across the page.
 func (a *app) columns(c *ui.Context, min float32) int {
@@ -23,22 +23,26 @@ func (a *app) columns(c *ui.Context, min float32) int {
 }
 
 func (a *app) heading(c *ui.Context, title, sub string) {
-	ui.Column(c).Gap(4).Margin(0, 0, 18, 0).Children(func() {
+	ui.Column(c).Gap(space1).Margin(0, 0, space5, 0).Children(func() {
 		if sub != "" {
-			ui.Text(c, sub).FontSize(12).FontWeight(600).TextColor(a.pal.muted).LetterSpacing(0.4)
+			ui.Text(c, sub).FontSize(typeCaption).FontWeight(weightSemibold).TextColor(a.pal.muted).LetterSpacing(0.4)
 		}
-		ui.Text(c, title).FontSize(30).FontWeight(700).LetterSpacing(-0.6)
+		ui.Text(c, title).FontSize(typePageTitle).FontWeight(weightBold).LetterSpacing(-0.6)
 	})
 }
 
 func (a *app) section(c *ui.Context, title string) ui.Element {
-	return ui.Text(c, title).FontSize(19).FontWeight(700).LetterSpacing(-0.3).Margin(34, 0, 14, 0)
+	return ui.Text(c, title).FontSize(typeSection).FontWeight(weightBold).LetterSpacing(-0.3).Margin(space8, 0, space4, 0)
 }
 
 // homePage is what the source makes up itself, if it does; else what it played
 // lately and its playlists; else, with nothing yet, a way to get started.
 func (a *app) homePage(c *ui.Context) {
 	lib := a.library
+	if lib.id == local.ID && lib.home != nil && len(lib.home.Sections) > 0 {
+		a.localHome(c)
+		return
+	}
 	if lib.home != nil && len(lib.home.Sections) > 0 {
 		a.browseRows(c, lib.home, "", a.listeningHomeHeader)
 		return
@@ -75,59 +79,187 @@ func (a *app) homePage(c *ui.Context) {
 }
 
 func (a *app) listeningHomeHeader(c *ui.Context) {
-	a.heading(c, T("Listening Home"), a.library.name())
-	a.continueListening(c)
-	a.homeShortcuts(c)
-	a.localLibraryStrip(c)
+	p := a.pal
+	ui.Column(c).Gap(20).Children(func() {
+		ui.Column(c).Gap(5).Children(func() {
+			ui.Text(c, T("Good evening — back to musme")).FontSize(27).FontWeight(700).LetterSpacing(-0.6)
+			ui.Text(c, T("Welcome back to musme")).FontSize(13).FontWeight(600).TextColor(p.accent)
+			ui.Text(c, T("Let good music be heard in a better state.")).FontSize(13).TextColor(p.muted)
+		})
+		w, _ := c.Size()
+		if w-navWidth(c) < 760 {
+			ui.Column(c).Gap(12).Children(func() {
+				a.continueListening(c)
+				a.homeShortcuts(c)
+			})
+		} else {
+			ui.Row(c).Gap(16).AlignItems(ui.Stretch).Children(func() {
+				a.continueListening(c)
+				a.homeShortcuts(c)
+			})
+		}
+		a.localLibraryStrip(c)
+	})
 }
 
 func (a *app) continueListening(c *ui.Context) {
-	tr := a.pl.Current()
-	if tr == nil {
-		return
-	}
+	tr := a.displayTrack(a.pl.Current())
 	p := a.pal
-	card := ui.Row(c.Key("continue")).Padding(16).Gap(16).Radius(16).Background(p.surface).Border(1, p.hairline).AlignItems(ui.Center)
-	card.ContextMenu(a.songItems(tr, ""))
+	card := ui.Box(c.Key("continue")).Grow(1).Basis(0).MinWidth(0).MinHeight(248).Radius(18).
+		Background(p.surface).Border(1, p.hairline).Label(T("Continue Listening"))
+	if tr != nil {
+		card.ContextMenu(a.songItems(tr, ""))
+	}
 	card.Children(func() {
-		a.cover(c, tr.Album.ImageURL, 160, 72, 10)
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(5).Children(func() {
-			ui.Text(c, T("Continue Listening")).FontSize(12).FontWeight(600).TextColor(p.accent)
-			ui.Text(c, tr.Name).FontSize(20).FontWeight(700).SingleLine()
-			ui.Text(c, tr.ArtistNames()).FontSize(12.5).TextColor(p.muted).SingleLine()
-			progress := float32(0)
-			if d := a.pl.Duration(); d > 0 {
-				progress = float32(max(0, min(1, a.pl.Position()/d)))
-			}
-			ui.Box(c).Height(4).Radius(2).Background(p.press).Children(func() {
-				ui.Box(c).WidthPercent(progress * 100).Height(4).Radius(2).Background(p.accent)
-			})
-		})
-		label, icon := T("Resume"), iconPlay
-		if a.pl.Playing() {
-			label, icon = T("Pause"), iconPause
-		} else if a.pl.Position() == 0 {
-			label = T("Play")
+		wave := headerLight
+		if p.dark {
+			wave = headerDark
 		}
-		ui.Row(c).Gap(8).Shrink(0).AlignItems(ui.Center).Children(func() {
-			if pillButton(c.Key("resume"), icon, label, p.accent, p.onAccent).Clicked() {
-				a.pl.TogglePlay()
-			}
-			a.songMenu(c.Key("continue-more"), tr, 18, p.muted)
+		ui.Image(c, wave).Absolute().Top(0).Left(0).Right(0).Height(110).Fit(ui.Cover).Opacity(0.45)
+		ui.Row(c).Padding(22).Gap(22).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Size(168, 168).Shrink(0).Radius(16).Background(p.hover).Direction(ui.LeftToRight).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Size(160, 160).Radius(80).Background(ui.Hex("#292725")).Shadow(0, 10, 24, -8, p.cardShade).Direction(ui.LeftToRight).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+					label := ui.Box(c).Size(120, 120).Radius(60).Border(1, ui.Hex("#514C47")).Direction(ui.LeftToRight).Justify(ui.Center).AlignItems(ui.Center)
+					label.Children(func() {
+						if tr != nil {
+							a.cover(c, tr.Album.ImageURL, 400, 100, 10)
+						} else {
+							ui.Image(c, coverBlank).Size(100, 100).Radius(10)
+						}
+						ui.Box(c).Absolute().Top(54).Left(54).Size(12, 12).Radius(6).Background(p.accent).Border(2, p.surface)
+					})
+				})
+			})
+			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(7).Children(func() {
+				ui.Text(c, T("Continue Listening")).FontSize(11.5).FontWeight(700).TextColor(p.accent).LetterSpacing(0.5)
+				if tr == nil {
+					ui.Text(c, T("Choose something to play")).FontSize(21).FontWeight(700).MaxLines(2)
+					ui.Text(c, T("Your current track and listening progress will appear here.")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.4)
+					return
+				}
+				ui.Text(c, tr.Name).FontSize(22).FontWeight(700).SingleLine()
+				ui.Text(c, tr.ArtistNames()).FontSize(12.5).TextColor(p.muted).SingleLine()
+				progress := float32(0)
+				if d := a.pl.Duration(); d > 0 {
+					progress = float32(max(0, min(1, a.pl.Position()/d)))
+				}
+				ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(4, 0, 8, 0).Children(func() {
+					ui.Box(c).Grow(1).Height(4).Radius(2).Background(p.press).Children(func() {
+						ui.Box(c).WidthPercent(progress * 100).Height(4).Radius(2).Background(p.accent)
+					})
+					ui.Text(c, clock(a.pl.Position())).FontSize(10.5).TextColor(p.muted)
+				})
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					label, icon := T("Resume"), iconPlay
+					if a.pl.Playing() {
+						label, icon = T("Pause"), iconPause
+					} else if a.pl.Position() == 0 {
+						label = T("Play")
+					}
+					if pillButton(c.Key("resume"), icon, label, p.accent, p.onAccent).Clicked() {
+						a.pl.TogglePlay()
+					}
+					a.songMenu(c.Key("continue-more"), tr, 18, p.muted)
+				})
+			})
 		})
 	})
 }
 
 func (a *app) homeShortcuts(c *ui.Context) {
 	p := a.pal
-	ui.Row(c).Gap(12).Wrap().Children(func() {
-		signal := pillButton(c.Key("signal"), iconWave, T("Signal"), p.hover, p.text)
+	ui.Column(c).Shrink(0).Gap(12).Children(func() {
+		signal := ui.ButtonBase(c.Key("signal")).Column().Width(292).Shrink(0).Height(118).Padding(15).Gap(10).Radius(16).Border(1, p.hairline).
+			Background(p.surface).Label(T("Signal")).AlignItems(ui.Stretch).Justify(ui.Start)
+		if signal.Hovered() {
+			signal.Background(p.hover)
+		}
+		signal.Children(func() {
+			metrics := a.pl.Metrics()
+			source, remote := a.library.name(), false
+			if tr := a.pl.Current(); tr != nil {
+				lib := a.trackLib(tr)
+				source, remote = lib.name(), lib.src.Info().Playback == music.PlaybackRemote
+			}
+			rows := signalFields(metrics, a.pl.Stream(), source, remote)
+			status := findSignalField(rows, T("Status")).value
+			statusColor := p.muted
+			if metrics.Playing {
+				statusColor = p.success
+			} else if metrics.Loading {
+				statusColor = p.accent
+			}
+			signal.Description(status)
+			ui.Row(c).Gap(9).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Size(30, 30).Radius(9).Background(p.hover).Center().Children(func() {
+					ui.Icon(c, iconSignal).Size(17, 17).TextColor(p.accent)
+				})
+				ui.Text(c, T("Signal Path")).FontSize(14).FontWeight(700).Width(96).Shrink(0).SingleLine()
+				ui.Text(c, status).FontSize(10).FontWeight(700).TextColor(statusColor).Width(52).Shrink(0).SingleLine()
+			})
+			rate, depth := T("Unknown"), T("Unknown")
+			if metrics.SampleRate > 0 {
+				rate = signalRate(metrics.SampleRate)
+			}
+			if metrics.DeviceFormat.Bits > 0 {
+				depth = fmt.Sprintf("%d-bit", metrics.DeviceFormat.Bits)
+			}
+			summary := []signalField{
+				{name: T("Source"), value: source},
+				{name: T("Container"), value: findSignalField(rows, T("Source container")).value},
+				{name: T("Sample rate"), value: rate},
+				{name: T("Bit depth"), value: depth},
+			}
+			ui.Row(c).Gap(8).Children(func() {
+				for _, row := range summary {
+					ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(3).Children(func() {
+						ui.Text(c, row.name).FontSize(9.5).TextColor(p.muted).SingleLine()
+						ui.Text(c, row.value).FontSize(10.5).FontWeight(600).SingleLine()
+					})
+				}
+			})
+		})
 		if signal.Clicked() {
 			a.signalOpen, a.volumeOpen = false, false
 			a.homeSignalOpen = !a.homeSignalOpen
 		}
 		a.signalPopover(c, signal, &a.homeSignalOpen)
-		if a.pl.Current() != nil && pillButton(c.Key("lyrics"), iconLyrics, T("Lyrics"), p.hover, p.text).Clicked() {
+
+		lyrics := ui.ButtonBase(c.Key("lyrics")).Column().Width(292).Shrink(0).Height(118).Padding(15).Gap(10).Radius(16).Border(1, p.hairline).
+			Background(p.surface).Label(T("Lyrics")).AlignItems(ui.Stretch).Justify(ui.Start)
+		if lyrics.Hovered() {
+			lyrics.Background(p.hover)
+		}
+		lyrics.Children(func() {
+			ui.Row(c).Gap(9).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Size(30, 30).Radius(9).Background(p.hover).Center().Children(func() {
+					ui.Icon(c, iconLyrics).Size(17, 17).TextColor(p.accent)
+				})
+				ui.Text(c, T("Lyrics Lab")).FontSize(14).FontWeight(700).Width(96).Shrink(0).SingleLine()
+				ui.Text(c, T("Preview")).FontSize(10).FontWeight(700).TextColor(p.accent).Width(44).Shrink(0).SingleLine()
+			})
+			lines, loaded := a.pl.Lyrics()
+			status := T("Not checked")
+			if loaded {
+				status = i18n.Songs(len(lines))
+			}
+			ui.Text(c, status).FontSize(11).TextColor(p.muted)
+			ui.Row(c).Gap(6).Children(func() {
+				for _, chip := range []struct {
+					label string
+					width float32
+				}{
+					{"TTML", 58},
+					{T("Word by word"), 96},
+					{T("Bilingual"), 68},
+				} {
+					ui.Box(c).Width(chip.width).Shrink(0).Padding(4, 8).Radius(999).Background(p.hover).Center().Children(func() {
+						ui.Text(c, chip.label).FontSize(9.5).FontWeight(600).TextColor(p.muted).SingleLine()
+					})
+				}
+			})
+		})
+		if lyrics.Clicked() && a.pl.Current() != nil {
 			a.nowPlaying, a.npPane = true, a.lyricsPaneChosen()
 		}
 	})
@@ -147,30 +279,204 @@ func (a *app) localLibraryStrip(c *ui.Context) {
 		label = T("Scanning…")
 		detail = Tf("%d songs found so far", a.local.TrackCount())
 	}
-	b := ui.ButtonBase(c.Key("local-library")).Height(56).Padding(10, 14).Gap(12).Radius(12).Border(1, p.hairline).
-		AlignItems(ui.Center).Label(T("Open Local Library"))
-	fill := p.surface
-	if b.Hovered() {
-		fill = p.hover
-	}
-	b.Background(b.AnimateColor("bg", fill, motionHover))
-	b.Children(func() {
-		ui.Box(c).Size(32, 32).Radius(8).Background(p.hover).Center().Children(func() {
-			ui.Icon(c, iconFolder).Size(16, 16).TextColor(p.accent)
+	ui.Column(c.Key("local-library-insights")).Gap(10).Children(func() {
+		bar := ui.Row(c.Key("local-library-header")).MinHeight(88).Padding(14, 16).Gap(18).Radius(16).
+			Background(p.surface).Border(1, p.hairline).AlignItems(ui.Center)
+		bar.Children(func() {
+			b := ui.ButtonBase(c.Key("local-library")).Grow(1).Basis(0).MinWidth(0).Gap(12).Radius(10).
+				AlignItems(ui.Center).Label(T("Open Local Library"))
+			b.Children(func() {
+				ui.Box(c).Size(40, 40).Radius(12).Background(p.hover).Center().Children(func() {
+					ui.Icon(c, iconDatabase).Size(21, 21).TextColor(p.accent)
+				})
+				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(3).Children(func() {
+					ui.Text(c, T("Library Insights")).FontSize(14).FontWeight(700).SingleLine()
+					ui.Text(c, label+" · "+detail).FontSize(11).TextColor(p.muted).SingleLine()
+				})
+			})
+			if b.Clicked() {
+				if len(a.local.Folders()) > 0 {
+					a.openVaultMetric(local.VaultTotal)
+				} else {
+					a.addMusicFolder()
+				}
+			}
+			a.homeInsightMetrics(c)
+			disclosureLabel := T("View details")
+			if a.homeInsightOpen {
+				disclosureLabel = T("Hide details")
+			}
+			more := ui.ButtonBase(c.Key("library-insight-toggle")).Padding(8, 10).Radius(8).Label(disclosureLabel)
+			more.Children(func() { ui.Text(c, disclosureLabel).FontSize(11).FontWeight(600).TextColor(p.accent) })
+			if more.Clicked() {
+				a.homeInsightOpen = !a.homeInsightOpen
+			}
 		})
-		ui.Column(c).Grow(1).Basis(0).Gap(2).Children(func() {
-			ui.Text(c, label).FontSize(13).FontWeight(600).SingleLine()
-			ui.Text(c, detail).FontSize(11.5).TextColor(p.muted).SingleLine()
-		})
-		ui.Icon(c, iconForward).Size(14, 14).TextColor(p.muted)
+		if a.homeInsightOpen {
+			a.homeInsightDetails(c)
+		}
 	})
-	if b.Clicked() {
-		if len(a.local.Folders()) > 0 {
-			a.open(route{page: pageVault})
-		} else {
-			a.addMusicFolder()
+}
+
+func (a *app) homeInsightDetails(c *ui.Context) {
+	p := a.pal
+	panel := ui.Column(c.Key("library-insight-details")).Role(ui.RoleRegion).Label(T("Library Audit Details")).
+		Padding(14, 16).Gap(10).Radius(14).Background(p.surface).Border(1, p.hairline)
+	panel.Children(func() {
+		snapshot := a.vault.snapshot
+		if snapshot == nil {
+			ui.Text(c, T("Library details appear after a read-only audit.")).FontSize(12).TextColor(p.muted)
+			if ui.Button(c.Key("open-library-audit"), T("Open Vault")).Clicked() {
+				a.open(route{page: pageVault})
+			}
+			return
+		}
+		ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
+			ui.Text(c, Tf("Audited %s", snapshot.AsOf.Format("2006-01-02 15:04"))).FontSize(11).TextColor(p.muted).Grow(1)
+			ui.Text(c, T("Read-only snapshot")).FontSize(10.5).FontWeight(600).TextColor(p.accent)
+		})
+		for _, metric := range []struct {
+			key   local.VaultMetricKey
+			title string
+		}{
+			{local.VaultTotal, T("Total Tracks")},
+			{local.VaultLyrics, T("Missing Lyrics")},
+			{local.VaultCovers, T("Missing Covers")},
+			{local.VaultDuplicates, T("Suspected Duplicates")},
+		} {
+			value := snapshot.Metrics[metric.key]
+			ui.Row(c.Key(metric.key)).Gap(12).AlignItems(ui.Start).Children(func() {
+				ui.Text(c, metric.title).FontSize(11.5).FontWeight(650).Width(130).Shrink(0)
+				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(2).Children(func() {
+					if value.State == local.VaultKnown && value.Value != nil {
+						ui.Text(c, fmt.Sprintf("%d", *value.Value)).FontSize(11.5).FontWeight(700).TextColor(p.accent)
+					} else {
+						ui.Text(c, T("Not scanned")).FontSize(11.5).FontWeight(650).TextColor(p.muted)
+					}
+					if value.Detail != "" {
+						ui.Text(c, value.Detail).FontSize(10.5).TextColor(p.muted).MaxLines(2).LineHeight(1.35)
+					}
+				})
+			})
+		}
+	})
+}
+
+func (a *app) homeInsightMetrics(c *ui.Context) {
+	metrics := []struct {
+		key   local.VaultMetricKey
+		title string
+	}{
+		{local.VaultTotal, T("Total Tracks")},
+		{local.VaultLyrics, T("Missing Lyrics")},
+		{local.VaultCovers, T("Missing Covers")},
+		{local.VaultDuplicates, T("Suspected Duplicates")},
+	}
+	ui.Row(c.Key("library-insight")).Gap(18).Shrink(0).Children(func() {
+		for _, metric := range metrics {
+			value, present := local.VaultMetric{}, false
+			if a.vault.snapshot != nil {
+				value, present = a.vault.snapshot.Metrics[metric.key]
+			}
+			clickable := metric.key == local.VaultTotal || present && value.State == local.VaultKnown && value.Value != nil
+			b := ui.ButtonBase(c.Key(metric.key)).Gap(4).Radius(8).AlignItems(ui.Start).
+				Label(Tf("%s: open matching tracks", metric.title)).Disabled(!clickable)
+			if !clickable {
+				b.Description(T("Not scanned"))
+			}
+			b.Children(func() {
+				if metric.key == local.VaultTotal && !present {
+					ui.Text(c, fmt.Sprintf("%d", a.local.TrackCount())).FontSize(18).FontWeight(700).TextColor(a.pal.text)
+				} else if clickable {
+					ui.Text(c, fmt.Sprintf("%d", *value.Value)).FontSize(18).FontWeight(700).TextColor(a.pal.accent)
+				} else {
+					ui.Text(c, T("Not scanned")).FontSize(11).FontWeight(650).TextColor(a.pal.faint).SingleLine()
+				}
+				ui.Text(c, metric.title).FontSize(9.5).TextColor(a.pal.muted).SingleLine()
+			})
+			if b.Clicked() && clickable {
+				a.openVaultMetric(metric.key)
+			}
+		}
+	})
+}
+
+func (a *app) localHome(c *ui.Context) {
+	top, bottom := a.insets(c)
+	ui.Scroll(c.Key(a.route)).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad-12, bottom+48, pagePad-12).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
+		a.startMark(c)
+		defer a.endMark(c)
+		ui.Column(c).PaddingX(12).Gap(22).Children(func() {
+			a.listeningHomeHeader(c)
+			a.homeAlbumShelf(c)
+		})
+	})
+}
+
+func (a *app) homeAlbumShelf(c *ui.Context) {
+	p := a.pal
+	added, featured := []music.Album(nil), []music.Album(nil)
+	seen := map[string]bool{}
+	for _, sec := range a.library.home.Sections {
+		switch sec.Title {
+		case T("Recently Added"):
+			for _, tr := range sec.Tracks {
+				al := tr.Album
+				if al.ID == "" || seen[al.ID] {
+					continue
+				}
+				seen[al.ID] = true
+				if len(al.Artists) == 0 {
+					al.Artists = tr.Artists
+				}
+				added = append(added, al)
+			}
+		case T("Featured Albums"):
+			featured = append(featured, sec.Albums...)
 		}
 	}
+	if a.homeShelf != "featured" {
+		a.homeShelf = "recent"
+	}
+	albums := added
+	if a.homeShelf == "featured" {
+		albums = featured
+	}
+	ui.Column(c).Gap(14).Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, T("Your Library")).FontSize(19).FontWeight(700).Grow(1)
+			for _, tab := range []struct{ id, label string }{{"recent", T("Recently Added")}, {"featured", T("Featured Albums")}} {
+				b := ui.ButtonBase(c.Key(tab.id)).Padding(7, 13).Radius(999).Label(tab.label)
+				if a.homeShelf == tab.id {
+					b.Background(p.accent).TextColor(p.onAccent)
+				} else if b.Hovered() {
+					b.Background(p.hover)
+				}
+				b.Children(func() {
+					color := p.muted
+					if a.homeShelf == tab.id {
+						color = p.onAccent
+					}
+					ui.Text(c, tab.label).FontSize(11.5).FontWeight(600).TextColor(color)
+				})
+				if b.Clicked() {
+					a.homeShelf = tab.id
+				}
+			}
+		})
+		if len(albums) == 0 {
+			ui.Text(c, T("No albums to show yet")).FontSize(13).TextColor(p.muted).Margin(8, 0)
+			return
+		}
+		cols := max(2, min(5, a.columns(c, 150)))
+		ui.Grid(c).Columns(cols).GapX(18).GapY(22).Children(func() {
+			for i := range albums {
+				ui.Box(c.Key(albumIdentity{a.library.id, albums[i].ID})).WidthPercent(100).MaxWidth(196).AlignSelf(ui.Start).Children(func() {
+					a.albumCard(c, &albums[i])
+				})
+			}
+		})
+	})
 }
 
 func (a *app) homeTrackShelf(c *ui.Context, title string, tracks []music.Track) {
@@ -178,7 +484,7 @@ func (a *app) homeTrackShelf(c *ui.Context, title string, tracks []music.Track) 
 		a.section(c, title).Margin(0, 0, 0, 0)
 		ui.ScrollHorizontal(c.Key("recent-shelf")).Height(236).PaddingX(12).Gap(16).Children(func() {
 			for i := range tracks {
-				tr := &tracks[i]
+				tr := a.displayTrack(&tracks[i])
 				play := func() { a.pl.PlayTrack(tracks, i) }
 				tile := ui.Box(c.Key(tr.ID)).Width(156).Shrink(0)
 				tile.Children(func() {
@@ -294,15 +600,14 @@ func (a *app) coverCard(c *ui.Context, name, cover, sub string, play func()) boo
 	return a.coverCardWith(c, name, cover, iconNote, sub, play)
 }
 
-// coverCardWith is a card that shows icon if there's no cover to show, as a
-// source needn't have one.
-func (a *app) coverCardWith(c *ui.Context, name, cover string, icon *ui.SVG, sub string, play func()) bool {
-	return a.coverCardWithOptions(c, name, cover, icon, sub, play, nil, nil)
+// coverCardWith is a card whose missing artwork uses the supplied placeholder.
+func (a *app) coverCardWith(c *ui.Context, name, cover string, _ *ui.SVG, sub string, play func()) bool {
+	return a.coverCardWithOptions(c, name, cover, nil, sub, play, nil, nil)
 }
 
 // coverCardWithOptions adds a track's favorite and context actions without
 // giving album and playlist cards controls they cannot use.
-func (a *app) coverCardWithOptions(c *ui.Context, name, cover string, icon *ui.SVG, sub string, play func(), tr *music.Track, menu func(*ui.Menu)) bool {
+func (a *app) coverCardWithOptions(c *ui.Context, name, cover string, _ *ui.SVG, sub string, play func(), tr *music.Track, menu func(*ui.Menu)) bool {
 	p := a.pal
 	// From the top: a grid stretches the cards of a row as tall as the
 	// tallest, whose name or line under it takes two lines.
@@ -323,11 +628,6 @@ func (a *app) coverCardWithOptions(c *ui.Context, name, cover string, icon *ui.S
 		art.AnimatePose(lift, motionSelect)
 		art.Children(func() {
 			a.coverFill(c, cover, 400, 10)
-			if cover == "" {
-				ui.Row(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, icon).Size(40, 40).TextColor(p.faint)
-				})
-			}
 			if play != nil {
 				a.coverPlayButton(c, hovered, play)
 			}
@@ -355,6 +655,8 @@ func (a *app) coverFill(c *ui.Context, url string, px int, radius float32) {
 	in := artIn(box, bmp)
 	if in < 1 {
 		box.Background(a.pal.hover)
+		ui.Image(c, coverBlank).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+			Fit(ui.Cover).Radius(radius).Opacity(1 - in)
 	}
 	box.Children(func() { artImage(c, bmp, radius, in) })
 }
@@ -593,7 +895,7 @@ func sameTrack(x, y *music.Track) bool {
 // there as it's clicked.
 func (a *app) trackRow(c *ui.Context, tracks []music.Track, i int, covers bool, pid string) {
 	p := a.pal
-	tr := &tracks[i]
+	tr := a.displayTrack(&tracks[i])
 	w, _ := c.Size()
 	// An album's page has no column of the album its songs are on.
 	wide := w-navWidth(c) > 820 && a.route.page != pageAlbum
@@ -610,7 +912,7 @@ func (a *app) trackRow(c *ui.Context, tracks []music.Track, i int, covers bool, 
 	}
 	row.Background(row.AnimateColor("bg", bg, ui.Animation{Duration: 100 * time.Millisecond}))
 	if tr.Unavailable {
-		row.Opacity(0.42)
+		row.Opacity(0.42).Description(T("Unavailable"))
 	}
 	a.wantLike(tr)
 	row.Children(func() {
@@ -633,7 +935,11 @@ func (a *app) trackRow(c *ui.Context, tracks []music.Track, i int, covers bool, 
 				name = p.accent
 			}
 			ui.Text(c, tr.Name).FontSize(14).FontWeight(500).TextColor(name).SingleLine()
-			a.artistLinks(c, tr, p.muted, p.text).FontSize(12.5).SingleLine().Shrink(1).MinWidth(0)
+			if tr.Unavailable {
+				ui.Text(c, T("Unavailable")).FontSize(12.5).TextColor(p.muted).SingleLine()
+			} else {
+				a.artistLinks(c, tr, p.muted, p.text).FontSize(12.5).SingleLine().Shrink(1).MinWidth(0)
+			}
 		})
 		if wide {
 			album := ui.RichText(c).Grow(2).Basis(0).MinWidth(0).FontSize(12.5).TextColor(p.muted).SingleLine()
