@@ -67,6 +67,8 @@ type Source struct {
 	scanGen    int64 // the scan under way; an older one publishes nothing
 	cancelScan func()
 	scanDone   chan struct{} // closes when the latest scan has stopped
+	indexDirty bool          // an old index needs its first-indexed times saved
+	newTracks  []string      // tracks first indexed by the latest completed scan
 	saves      int64         // counts changes to lib, for writing the latest
 
 	// saveMu keeps writes of library.json in order, without holding up mu.
@@ -163,6 +165,15 @@ func (s *Source) Scanning() bool {
 
 // TrackCount is how many tracks are listed now.
 func (s *Source) TrackCount() int { return len(s.cat.Load().items) }
+
+// TakeNewTracks returns the tracks first indexed since the previous call.
+func (s *Source) TakeNewTracks() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ids := s.newTracks
+	s.newTracks = nil
+	return ids
+}
 
 func (s *Source) Info() music.Info {
 	return music.Info{
@@ -384,23 +395,157 @@ func (s *Source) Home() (*music.Browse, error) {
 	recent = recent[:min(len(recent), homeRows)]
 
 	var sections []music.Section
+	// A mix and a spotlight are built from what was actually played, not from
+	// an invented taste profile: the artists in Recent, most recent first.
 	if len(recent) > 0 {
+		if mix := recentArtistMix(cat, recent); len(mix) > 0 {
+			sections = append(sections, music.Section{Title: i18n.T("Daily Mix"), Subtitle: i18n.T("Built from the artists you played recently"), Tracks: mix})
+		}
+		if name, albums, tracks := recentArtistSpotlight(cat, recent); name != "" && (len(albums) > 0 || len(tracks) > 0) {
+			sections = append(sections, music.Section{Title: i18n.T("Artist Spotlight"), Subtitle: name, Albums: albums, Tracks: tracks})
+		}
+	}
+	if len(cat.items) > 0 {
+		added := slices.DeleteFunc(slices.Clone(cat.items), func(it *item) bool { return it.Added == 0 })
+		slices.SortFunc(added, func(a, b *item) int {
+			return cmp.Or(cmp.Compare(b.Added, a.Added), cmp.Compare(a.Path, b.Path))
+		})
+		added = added[:min(len(added), homeRows)]
+		if len(added) > 0 {
+			sections = append(sections, music.Section{Title: i18n.T("Recently Added"), Subtitle: i18n.T("First indexed in your local library"), Tracks: publicTracks(added), MorePage: "songs"})
+		}
+	}
+	if hifi := losslessTracks(cat.items); len(hifi) > 0 {
+		sections = append(sections, music.Section{Title: i18n.T("Hi-Fi Collection"), Subtitle: i18n.T("Lossless FLAC and WAV files in your library"), Tracks: hifi})
+	}
+	if len(recent) > 0 {
+		if back := rediscoverTracks(cat.items, recent); len(back) > 0 {
+			sections = append(sections, music.Section{Title: i18n.T("Rediscover"), Subtitle: i18n.T("In your library, not in your recent plays"), Tracks: back})
+		}
 		sections = append(sections, music.Section{Title: i18n.T("Recently Played"), Tracks: recent})
 	}
 	if len(cat.albums) > 0 {
-		albums := cat.albums[:min(len(cat.albums), homeRows)]
-		sections = append(sections, music.Section{Title: i18n.T("Albums"), Albums: publicAlbums(albums), MorePage: "albums"})
+		albums := slices.Clone(cat.albums)
+		slices.SortFunc(albums, func(a, b *album) int {
+			return cmp.Or(cmp.Compare(b.Released, a.Released), cmp.Compare(a.ID, b.ID))
+		})
+		albums = albums[:min(len(albums), homeRows)]
+		sections = append(sections, music.Section{Title: i18n.T("Featured Albums"), Subtitle: i18n.T("Latest releases in your library"), Albums: publicAlbums(albums), MorePage: "albums"})
 	}
 	if len(playlists) > 0 {
 		sections = append(sections, music.Section{Title: i18n.T("Playlists"), Playlists: playlists})
 	}
-	if len(recent) == 0 && len(cat.items) > 0 {
-		added := slices.Clone(cat.items)
-		slices.SortStableFunc(added, func(a, b *item) int { return cmp.Compare(b.Mod, a.Mod) })
-		added = added[:min(len(added), homeRows)]
-		sections = append(sections, music.Section{Title: i18n.T("Songs"), Tracks: publicTracks(added), MorePage: "songs"})
-	}
 	return &music.Browse{Sections: sections}, nil
+}
+
+// recentArtistMix takes up to three artists from Recent, most recent first,
+// and up to eight of their tracks each, every track once. It is a rule over
+// listening history, not a recommendation model, and says so on Home.
+func recentArtistMix(cat *catalog, recent []music.Track) []music.Track {
+	seenArtist := map[string]bool{}
+	seenTrack := map[string]bool{}
+	var out []music.Track
+	for _, tr := range recent {
+		if len(tr.Artists) == 0 {
+			continue
+		}
+		name := tr.Artists[0].Name
+		if name == "" || seenArtist[name] {
+			continue
+		}
+		seenArtist[name] = true
+		n := 0
+		for _, it := range cat.items {
+			if it.Ghost || seenTrack[it.ID] || (it.Artist != name && it.AlbumArtist != name) {
+				continue
+			}
+			seenTrack[it.ID] = true
+			out = append(out, it.public())
+			if n++; n == 8 {
+				break
+			}
+		}
+		if len(seenArtist) == 3 {
+			break
+		}
+	}
+	return out
+}
+
+// recentArtistSpotlight answers the artist of the latest play, with their
+// albums when the tags group any, and else their tracks.
+func recentArtistSpotlight(cat *catalog, recent []music.Track) (string, []music.Album, []music.Track) {
+	if len(recent) == 0 || len(recent[0].Artists) == 0 {
+		return "", nil, nil
+	}
+	name := recent[0].Artists[0].Name
+	if name == "" {
+		return "", nil, nil
+	}
+	var albums []*album
+	for _, al := range cat.albums {
+		if slices.ContainsFunc(al.Artists, func(ar music.Artist) bool { return ar.Name == name }) {
+			albums = append(albums, al)
+		}
+	}
+	if len(albums) > 0 {
+		albums = albums[:min(len(albums), homeRows)]
+		return name, publicAlbums(albums), nil
+	}
+	var tracks []*item
+	for _, it := range cat.items {
+		if !it.Ghost && (it.Artist == name || it.AlbumArtist == name) {
+			tracks = append(tracks, it)
+		}
+	}
+	tracks = tracks[:min(len(tracks), homeRows)]
+	return name, nil, publicTracks(tracks)
+}
+
+// losslessTracks lists FLAC and WAV, containers that hold lossless audio. The
+// scan records the container; a name alone is never taken as proof.
+func losslessTracks(items []*item) []music.Track {
+	var out []*item
+	for _, it := range items {
+		if it.Ghost {
+			continue
+		}
+		switch it.Format {
+		case "flac", "wav":
+			out = append(out, it)
+		}
+	}
+	out = out[:min(len(out), homeRows)]
+	return publicTracks(out)
+}
+
+// rediscoverTracks lists what is in the library but not in Recent, oldest
+// first by first-index time. Without a play history there is nothing to
+// rediscover, so Home leaves it out rather than calling the whole library old.
+func rediscoverTracks(items []*item, recent []music.Track) []music.Track {
+	played := make(map[string]bool, len(recent))
+	for _, tr := range recent {
+		played[tr.ID] = true
+	}
+	var out []*item
+	for _, it := range items {
+		if !it.Ghost && !played[it.ID] {
+			out = append(out, it)
+		}
+	}
+	slices.SortFunc(out, func(a, b *item) int {
+		// An index that predates Added cannot order a track; put those last
+		// instead of pretending they are oldest.
+		if (a.Added == 0) != (b.Added == 0) {
+			if a.Added == 0 {
+				return 1
+			}
+			return -1
+		}
+		return cmp.Or(cmp.Compare(a.Added, b.Added), cmp.Compare(a.Path, b.Path))
+	})
+	out = out[:min(len(out), homeRows)]
+	return publicTracks(out)
 }
 
 func (s *Source) Browse(page string) (*music.Browse, error) {

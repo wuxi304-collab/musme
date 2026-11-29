@@ -27,6 +27,76 @@ func localApp(t *testing.T) *app {
 	return a
 }
 
+// Home keeps Signal details and lyric capabilities in separate readable rows.
+func TestHomeShortcutCardsStackTheirContent(t *testing.T) {
+	a := localApp(t)
+	tr := song("1", "Album Track")
+	tr.Source = local.ID
+	a.library.home = &music.Browse{Sections: []music.Section{{Title: T("Recently Added"), Tracks: []music.Track{tr}}}}
+	a.pl.Cue([]music.Track{tr})
+	a.pl.SetStream(&music.Stream{Type: "flac", Quality: "lossless"})
+	tt := ui.NewTester(a.view, 1440, 900)
+	settled(tt)
+	title, ok := tt.Find("Signal Path")
+	if !ok {
+		t.Fatal("Signal Path is missing")
+	}
+	lastX := title.X - 1
+	for i, label := range []string{"Source", "Container", "Sample rate", "Bit depth"} {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("%s is missing", label)
+		}
+		if r.Y <= title.Y+title.H || r.W < 20 {
+			t.Fatalf("%s was laid out beside the Signal heading or collapsed: %+v", label, r)
+		}
+		if i > 0 && r.X <= lastX {
+			t.Fatalf("%s did not advance to its own column: %+v", label, r)
+		}
+		lastX = r.X
+	}
+	lyricsTitle, ok := tt.Find("Lyrics Lab")
+	if !ok {
+		t.Fatal("Lyrics Lab is missing")
+	}
+	lastX = lyricsTitle.X - 1
+	for i, label := range []string{"TTML", "Word by word", "Bilingual"} {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("%s is missing", label)
+		}
+		if r.Y <= lyricsTitle.Y+lyricsTitle.H || r.W < 20 {
+			t.Fatalf("%s was laid out beside the Lyrics heading or collapsed: %+v", label, r)
+		}
+		if i > 0 && r.X <= lastX {
+			t.Fatalf("%s did not advance to its own chip: %+v", label, r)
+		}
+		lastX = r.X
+	}
+}
+
+// Home album cards keep their source actions available without a right click.
+func TestHomeAlbumCardOpensMenu(t *testing.T) {
+	a := localApp(t)
+	tr := song("1", "Album Track")
+	tr.Source = local.ID
+	tr.Album = music.Album{ID: "album-1", Name: "An Album"}
+	a.library.home = &music.Browse{Sections: []music.Section{{Title: T("Recently Added"), Tracks: []music.Track{tr}}, {Title: T("Featured Albums"), Albums: []music.Album{tr.Album}}}}
+	tt := ui.NewTester(a.view, 1440, 1400)
+	settled(tt)
+	if err := tt.Click("More"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.ChooseMenuItem("Open Album"); err != nil {
+		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
+	}
+	tt.Frame()
+	if a.route != (route{page: pageAlbum, src: local.ID, id: "album-1"}) {
+		t.Fatalf("opened %+v", a.route)
+	}
+}
+
 // A source's own Home shows what it makes up, as a card's click shows: its
 // first section of tracks as the feature card, and the rest as shelves.
 func TestHomeShowsTheSourcesSections(t *testing.T) {
@@ -243,7 +313,11 @@ func TestHomeFallsBackToRecentAndPlaylists(t *testing.T) {
 	until(t, ch, func() bool { return len(a.recent) > 0 && len(a.mine) > 0 })
 	a.mineCollapsed = true // for the card to be the one thing showing it
 	tt := ui.NewTester(a.view, 1200, 800)
-	tt.Frame()
+	settled(tt)
+	if r, ok := tt.Find("通勤"); ok && r.Y+r.H/2 > 650 {
+		tt.Scroll(800, 400, 0, r.Y+r.H/2-600)
+		settled(tt)
+	}
 	if err := tt.Click("通勤"); err != nil {
 		t.Fatal(err)
 	}
@@ -507,8 +581,93 @@ func TestHomeLocalLibraryUsesIndex(t *testing.T) {
 	if err := tt.Click("Open Local Library"); err != nil {
 		t.Fatal(err)
 	}
-	if a.route != (route{page: pageVault, src: local.ID}) {
+	if a.route != (route{page: pageVault, src: local.ID, id: string(local.VaultTotal)}) {
 		t.Errorf("opened %+v", a.route)
+	}
+}
+
+// Home insight opens the matching read-only audit filter and restores it through history.
+func TestHomeInsightOpensVaultFilter(t *testing.T) {
+	a := localApp(t)
+	tr := song("current", "Current")
+	tr.Source = local.ID
+	a.pl.Cue([]music.Track{tr})
+	two, one := int64(2), int64(1)
+	a.vault.snapshot = &local.VaultSnapshot{Metrics: map[local.VaultMetricKey]local.VaultMetric{
+		local.VaultTotal:  {Key: local.VaultTotal, Value: &two, State: local.VaultKnown},
+		local.VaultCovers: {Key: local.VaultCovers, Value: &one, State: local.VaultKnown},
+	}}
+	a.vault.query, a.vault.availability, a.vault.selected = "stale", "missing", "stale"
+	tt := ui.NewTester(a.view, 1200, 900)
+	tt.Frame()
+	if err := tt.Click("Missing Covers: open matching tracks"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	want := route{page: pageVault, src: local.ID, id: string(local.VaultCovers)}
+	if a.route != want || a.vault.filter != local.VaultCovers || a.vault.query != "" || a.vault.availability != "" || a.vault.selected != "" {
+		t.Fatalf("opened %+v with filter=%q query=%q availability=%q selected=%q", a.route, a.vault.filter, a.vault.query, a.vault.availability, a.vault.selected)
+	}
+	a.back()
+	tt.Frame()
+	a.goForward()
+	tt.Frame()
+	if a.route != want || a.vault.filter != local.VaultCovers {
+		t.Fatalf("forward restored %+v with filter %q", a.route, a.vault.filter)
+	}
+}
+
+// Home insight stays usable before the first Vault audit and opens the total filter.
+func TestHomeInsightBeforeAudit(t *testing.T) {
+	a := localApp(t)
+	defer a.cancelVault()
+	tr := song("current", "Current")
+	tr.Source = local.ID
+	a.pl.Cue([]music.Track{tr})
+	tt := ui.NewTester(a.view, 1200, 900)
+	tt.Frame()
+	covers, ok := tt.AccessByRole(ui.RoleButton, "Missing Covers: open matching tracks")
+	if !ok || !covers.Disabled || covers.Description == "" {
+		t.Fatal("unaudited metrics must explain that they are unavailable")
+	}
+	if err := tt.Click("Total Tracks: open matching tracks"); err != nil {
+		t.Fatal(err)
+	}
+	want := route{page: pageVault, src: local.ID, id: string(local.VaultTotal)}
+	if a.route != want || a.vault.filter != local.VaultTotal {
+		t.Fatalf("opened %+v with filter %q", a.route, a.vault.filter)
+	}
+}
+
+// Home audit details expose the snapshot evidence and can be collapsed again.
+func TestHomeInsightDetailsToggle(t *testing.T) {
+	a := localApp(t)
+	tr := song("current", "Current")
+	tr.Source = local.ID
+	a.pl.Cue([]music.Track{tr})
+	value := int64(3)
+	a.vault.snapshot = &local.VaultSnapshot{
+		Total: 3,
+		AsOf:  time.Date(2026, 11, 28, 8, 30, 0, 0, time.UTC),
+		Metrics: map[local.VaultMetricKey]local.VaultMetric{
+			local.VaultCovers: {Key: local.VaultCovers, Value: &value, State: local.VaultKnown, Detail: "3 indexed tracks have no embedded cover"},
+		},
+	}
+	tt := ui.NewTester(a.view, 1440, 900)
+	settled(tt)
+	if err := tt.Click("View details"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.homeInsightOpen || !tt.HasText("3 indexed tracks have no embedded cover") {
+		t.Fatal("Home details did not expose the audit evidence")
+	}
+	if err := tt.Click("Hide details"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.homeInsightOpen || tt.HasText("3 indexed tracks have no embedded cover") {
+		t.Fatal("Home details did not collapse")
 	}
 }
 
@@ -540,20 +699,19 @@ func TestHomeNarrowKeepsControlsReachable(t *testing.T) {
 	if !a.homeSignalOpen {
 		t.Fatal("Home Signal did not open at compact width")
 	}
-	if r, ok := tt.Find("Decoded PCM"); !ok || r.H <= 0 || r.X+r.W > 900.5 || r.Y+r.H > 700.5 {
+	if r, ok := tt.Find("Format"); !ok || r.H <= 0 || r.X+r.W > 900.5 || r.Y+r.H > 700.5 {
 		t.Fatalf("compact Signal fields are not visible: %v, present=%v", r, ok)
 	}
-	fields, fieldsOK := tt.Find("Signal Fields")
-	note, noteOK := tt.Find("Source quality is declared by the source. Measurements describe this playback only.")
+	fields, fieldsOK := tt.Find("Playback information")
 	output, outputOK := tt.Find("Output Settings")
-	if !fieldsOK || !noteOK || !outputOK || fields.Y+fields.H > note.Y+0.5 || note.Y+note.H > output.Y+0.5 {
-		t.Fatalf("compact Signal scroll overlaps its footer: fields=%v note=%v output=%v", fields, note, output)
+	if !fieldsOK || !outputOK || fields.Y+fields.H > output.Y+0.5 {
+		t.Fatalf("compact Playback Details scroll overlaps its footer: fields=%v output=%v", fields, output)
 	}
 	tt.Wheel(fields.X+fields.W/2, fields.Y+fields.H/2, 0, 1000)
 	settled(tt)
-	last, lastOK := tt.Find("Output error")
-	if !lastOK || last.Y+last.H > note.Y+0.5 {
-		t.Fatalf("scrolled Signal leaves its viewport: last=%v note=%v", last, note)
+	last, lastOK := tt.Find("Issue")
+	if !lastOK || last.Y+last.H > output.Y+0.5 {
+		t.Fatalf("scrolled Playback Details leaves its viewport: last=%v output=%v", last, output)
 	}
 	if err := tt.Click("Close"); err != nil {
 		t.Fatal(err)

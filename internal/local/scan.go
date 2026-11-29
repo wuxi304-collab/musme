@@ -186,7 +186,7 @@ func (s *Source) scan(ctx context.Context, gen int64, folders []string) {
 		// what fills it in after a migration.
 		// An index from before artwork provenance was recorded is read once
 		// more, so that a coverless song can be explained without guessing.
-		if old == nil || old.Size != f.size || old.Mod != f.mod || old.FileID == "" || old.CoverSource == "" || !coverKept(old.Cover, covers) {
+		if old == nil || old.Size != f.size || old.Mod != f.mod || old.FileID == "" || old.CoverSource == "" || old.Format == "" || !coverKept(old.Cover, covers) {
 			fresh = append(fresh, f)
 			continue
 		}
@@ -450,7 +450,7 @@ func (s *Source) readFile(file found, claim *claim) (entry, bool) {
 	}
 	t := readTags(f, typ, file.size)
 	e := entry{
-		Path: file.path, Size: file.size, Mod: file.mod,
+		Path: file.path, Size: file.size, Mod: file.mod, Format: typ,
 		Title: t.title, Artist: t.artist, Album: t.album, AlbumArtist: t.albumArtist,
 		Year: t.year, Track: t.track, Disc: t.disc,
 		Sidecar: file.sidecar,

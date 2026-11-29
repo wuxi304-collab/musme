@@ -43,6 +43,10 @@ type entry struct {
 	// older index has none, which is reported as not recorded rather than as
 	// a file without artwork.
 	CoverSource string `json:"coverSource,omitempty"`
+	// Format is the container the scan found: mp3, flac, ogg, wav, m4a or
+	// aac. An older index has none, so it is re-read once rather than
+	// guessed from the file name.
+	Format string `json:"format,omitempty"`
 
 	Gain float64 `json:"gain,omitempty"`
 	Peak float64 `json:"peak,omitempty"`

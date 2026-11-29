@@ -41,16 +41,17 @@ A menu entry, card or switch never makes a row IMPLEMENTED.
 
 | Capability | Status | Evidence / gap |
 |---|---|---|
-| Compact Continue Listening | PARTIAL | real player state, but 248 px hero and 168 px cover remain |
-| Daily Mix | NOT_IMPLEMENTED | no rule-based mixes from the catalog |
-| Artist Spotlight | NOT_IMPLEMENTED | artist pages exist; Home has no spotlight |
-| Recently Added | IMPLEMENTED | `local.Home` section, 20-track cap |
-| Hi-Fi Collection | NOT_IMPLEMENTED | container format is not stored in the index yet |
-| Rediscover | NOT_IMPLEMENTED | no never-played rule |
-| Listening Journal entry | NOT_IMPLEMENTED | no play timestamps |
-| Adaptive column layout / max width | PARTIAL | grids adapt; page column has no cap |
-| Technical metrics out of the visual centre | NOT_IMPLEMENTED | two 292 px cards remain beside the hero |
-| Duplicate welcome copy removed | NOT_IMPLEMENTED | three welcoming lines remain |
+| Compact Continue Listening | IMPLEMENTED | 208 px card, 140 px cover, real player state; `TestContinueListeningControlsCurrentTrack` |
+| Daily Mix | IMPLEMENTED | up to three artists from `Recent`, eight tracks each; `TestHome` |
+| Artist Spotlight | IMPLEMENTED | artist of the latest play, their albums; `TestHome` |
+| Recently Added | IMPLEMENTED | `local.Home` section, 12-track cap; index-time order |
+| Hi-Fi Collection | IMPLEMENTED | scan records `Format`; FLAC/WAV only; `TestHomeLosslessAndRediscoverUseFacts` |
+| Rediscover | IMPLEMENTED | library tracks absent from `Recent`, oldest first; same test |
+| Listening Journal entry | NOT_IMPLEMENTED | no play timestamps; not faked from `Recent` order |
+| Adaptive column layout / max width | IMPLEMENTED | Home content capped by `contentWidth` and centred |
+| Technical metrics out of the visual centre | PARTIAL | cards cut to 100 px but still a right rail; not moved below the shelves |
+| Duplicate welcome copy removed | IMPLEMENTED | one time-of-day greeting plus the real library line |
+| All source sections rendered | IMPLEMENTED | generic track/album/playlist shelves; no hard-coded album-only path |
 
 ## P3 — Playback centre
 

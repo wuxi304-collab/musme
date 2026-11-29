@@ -61,18 +61,18 @@ func (a *app) homePage(c *ui.Context) {
 	ui.Scroll(c.Key(a.route)).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad-12, bottom+48, pagePad-12).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
 		a.startMark(c)
 		defer a.endMark(c)
-		ui.Column(c).PaddingX(12).Gap(20).Children(func() {
+		ui.Column(c).PaddingX(12).Gap(20).MaxWidth(contentWidth(c)).AlignSelf(ui.Center).Children(func() {
 			a.listeningHomeHeader(c)
 			if nothing {
 				a.homeSkeleton(c, a.pageShimmer(c), lib.can("home"))
 				return
 			}
 			if len(lib.recent) > 0 {
-				a.homeTrackShelf(c, T("Recently Played"), lib.recent)
+				a.homeTrackShelf(c, T("Recently Played"), "recent-shelf", lib.recent)
 			}
 			lists := append(append([]music.Playlist(nil), lib.mine...), lib.saved...)
 			if len(lists) > 0 {
-				a.homePlaylistShelf(c, T("Playlists"), lists)
+				a.homePlaylistShelf(c, T("Playlists"), "playlist-shelf", lists)
 			}
 		})
 	})
@@ -80,11 +80,12 @@ func (a *app) homePage(c *ui.Context) {
 
 func (a *app) listeningHomeHeader(c *ui.Context) {
 	p := a.pal
-	ui.Column(c).Gap(20).Children(func() {
-		ui.Column(c).Gap(5).Children(func() {
-			ui.Text(c, T("Good evening — back to musme")).FontSize(27).FontWeight(700).LetterSpacing(-0.6)
-			ui.Text(c, T("Welcome back to musme")).FontSize(13).FontWeight(600).TextColor(p.accent)
-			ui.Text(c, T("Let good music be heard in a better state.")).FontSize(13).TextColor(p.muted)
+	ui.Column(c).Gap(16).Children(func() {
+		ui.Row(c).Gap(12).AlignItems(ui.End).Children(func() {
+			ui.Text(c, greeting()).FontSize(26).FontWeight(700).LetterSpacing(-0.6).Grow(1).MinWidth(0)
+			if line := a.homeLibraryLine(); line != "" {
+				ui.Text(c, line).FontSize(12).TextColor(p.muted).Margin(0, 0, 3, 0).SingleLine()
+			}
 		})
 		w, _ := c.Size()
 		if w-navWidth(c) < 760 {
@@ -102,10 +103,37 @@ func (a *app) listeningHomeHeader(c *ui.Context) {
 	})
 }
 
+// greeting is the one line over Home, by the listener's clock. It replaces the
+// three stacked welcomes that repeated each other.
+func greeting() string {
+	switch h := time.Now().Hour(); {
+	case h < 12:
+		return T("Good morning")
+	case h < 18:
+		return T("Good afternoon")
+	default:
+		return T("Good evening")
+	}
+}
+
+// homeLibraryLine says what Home is over, from the index rather than a slogan.
+func (a *app) homeLibraryLine() string {
+	if a.library == nil {
+		return ""
+	}
+	if a.library.id == local.ID && a.local != nil {
+		if len(a.local.Folders()) == 0 {
+			return T("Local Library")
+		}
+		return T("Local Library") + " · " + i18n.Songs(a.local.TrackCount())
+	}
+	return a.library.name()
+}
+
 func (a *app) continueListening(c *ui.Context) {
 	tr := a.displayTrack(a.pl.Current())
 	p := a.pal
-	card := ui.Box(c.Key("continue")).Grow(1).Basis(0).MinWidth(0).MinHeight(248).Radius(18).
+	card := ui.Box(c.Key("continue")).Grow(1).Basis(0).MinWidth(0).MinHeight(208).Radius(18).
 		Background(p.surface).Border(1, p.hairline).Label(T("Continue Listening"))
 	if tr != nil {
 		card.ContextMenu(a.songItems(tr, ""))
@@ -115,10 +143,10 @@ func (a *app) continueListening(c *ui.Context) {
 		if p.dark {
 			wave = headerDark
 		}
-		ui.Image(c, wave).Absolute().Top(0).Left(0).Right(0).Height(110).Fit(ui.Cover).Opacity(0.45)
-		ui.Row(c).Padding(22).Gap(22).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(168, 168).Shrink(0).Radius(16).Background(p.hover).Direction(ui.LeftToRight).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Size(160, 160).Radius(80).Background(ui.Hex("#292725")).Shadow(0, 10, 24, -8, p.cardShade).Direction(ui.LeftToRight).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+		ui.Image(c, wave).Absolute().Top(0).Left(0).Right(0).Height(96).Fit(ui.Cover).Opacity(0.45)
+		ui.Row(c).Padding(18).Gap(18).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Size(140, 140).Shrink(0).Radius(16).Background(p.hover).Direction(ui.LeftToRight).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Size(132, 132).Radius(66).Background(ui.Hex("#292725")).Shadow(0, 10, 24, -8, p.cardShade).Direction(ui.LeftToRight).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
 					label := ui.Box(c).Size(120, 120).Radius(60).Border(1, ui.Hex("#514C47")).Direction(ui.LeftToRight).Justify(ui.Center).AlignItems(ui.Center)
 					label.Children(func() {
 						if tr != nil {
@@ -137,8 +165,8 @@ func (a *app) continueListening(c *ui.Context) {
 					ui.Text(c, T("Your current track and listening progress will appear here.")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.4)
 					return
 				}
-				ui.Text(c, tr.Name).FontSize(22).FontWeight(700).SingleLine()
-				ui.Text(c, tr.ArtistNames()).FontSize(12.5).TextColor(p.muted).SingleLine()
+				ui.Text(c, tr.Name).FontSize(20).FontWeight(700).SingleLine()
+				ui.Text(c, tr.ArtistNames()).FontSize(12).TextColor(p.muted).SingleLine()
 				progress := float32(0)
 				if d := a.pl.Duration(); d > 0 {
 					progress = float32(max(0, min(1, a.pl.Position()/d)))
@@ -169,7 +197,7 @@ func (a *app) continueListening(c *ui.Context) {
 func (a *app) homeShortcuts(c *ui.Context) {
 	p := a.pal
 	ui.Column(c).Shrink(0).Gap(12).Children(func() {
-		signal := ui.ButtonBase(c.Key("signal")).Column().Width(292).Shrink(0).Height(118).Padding(15).Gap(10).Radius(16).Border(1, p.hairline).
+		signal := ui.ButtonBase(c.Key("signal")).Column().Width(292).Shrink(0).Height(100).Padding(12).Gap(8).Radius(16).Border(1, p.hairline).
 			Background(p.surface).Label(T("Signal")).AlignItems(ui.Stretch).Justify(ui.Start)
 		if signal.Hovered() {
 			signal.Background(p.hover)
@@ -191,8 +219,8 @@ func (a *app) homeShortcuts(c *ui.Context) {
 			}
 			signal.Description(status)
 			ui.Row(c).Gap(9).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Size(30, 30).Radius(9).Background(p.hover).Center().Children(func() {
-					ui.Icon(c, iconSignal).Size(17, 17).TextColor(p.accent)
+				ui.Box(c).Size(26, 26).Radius(8).Background(p.hover).Center().Children(func() {
+					ui.Icon(c, iconSignal).Size(15, 15).TextColor(p.accent)
 				})
 				ui.Text(c, T("Signal Path")).FontSize(14).FontWeight(700).Width(96).Shrink(0).SingleLine()
 				ui.Text(c, status).FontSize(10).FontWeight(700).TextColor(statusColor).Width(52).Shrink(0).SingleLine()
@@ -225,15 +253,15 @@ func (a *app) homeShortcuts(c *ui.Context) {
 		}
 		a.signalPopover(c, signal, &a.homeSignalOpen)
 
-		lyrics := ui.ButtonBase(c.Key("lyrics")).Column().Width(292).Shrink(0).Height(118).Padding(15).Gap(10).Radius(16).Border(1, p.hairline).
+		lyrics := ui.ButtonBase(c.Key("lyrics")).Column().Width(292).Shrink(0).Height(100).Padding(12).Gap(8).Radius(16).Border(1, p.hairline).
 			Background(p.surface).Label(T("Lyrics")).AlignItems(ui.Stretch).Justify(ui.Start)
 		if lyrics.Hovered() {
 			lyrics.Background(p.hover)
 		}
 		lyrics.Children(func() {
 			ui.Row(c).Gap(9).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Size(30, 30).Radius(9).Background(p.hover).Center().Children(func() {
-					ui.Icon(c, iconLyrics).Size(17, 17).TextColor(p.accent)
+				ui.Box(c).Size(26, 26).Radius(8).Background(p.hover).Center().Children(func() {
+					ui.Icon(c, iconLyrics).Size(15, 15).TextColor(p.accent)
 				})
 				ui.Text(c, T("Lyrics Lab")).FontSize(14).FontWeight(700).Width(96).Shrink(0).SingleLine()
 				ui.Text(c, T("Preview")).FontSize(10).FontWeight(700).TextColor(p.accent).Width(44).Shrink(0).SingleLine()
@@ -243,7 +271,7 @@ func (a *app) homeShortcuts(c *ui.Context) {
 			if loaded {
 				status = i18n.Songs(len(lines))
 			}
-			ui.Text(c, status).FontSize(11).TextColor(p.muted)
+			ui.Text(c, status).FontSize(10.5).TextColor(p.muted)
 			ui.Row(c).Gap(6).Children(func() {
 				for _, chip := range []struct {
 					label string
@@ -253,7 +281,7 @@ func (a *app) homeShortcuts(c *ui.Context) {
 					{T("Word by word"), 96},
 					{T("Bilingual"), 68},
 				} {
-					ui.Box(c).Width(chip.width).Shrink(0).Padding(4, 8).Radius(999).Background(p.hover).Center().Children(func() {
+					ui.Box(c).Width(chip.width).Shrink(0).Padding(3, 7).Radius(999).Background(p.hover).Center().Children(func() {
 						ui.Text(c, chip.label).FontSize(9.5).FontWeight(600).TextColor(p.muted).SingleLine()
 					})
 				}
@@ -301,7 +329,12 @@ func (a *app) localLibraryStrip(c *ui.Context) {
 					a.addMusicFolder()
 				}
 			}
-			a.homeInsightMetrics(c)
+			// The metrics need a row of their own; at a narrow width they
+			// crush the title to an ellipsis, so the bar keeps its name and
+			// the details entry instead.
+			if w, _ := c.Size(); w-navWidth(c) >= 900 {
+				a.homeInsightMetrics(c)
+			}
 			disclosureLabel := T("View details")
 			if a.homeInsightOpen {
 				disclosureLabel = T("Hide details")
@@ -406,72 +439,41 @@ func (a *app) localHome(c *ui.Context) {
 	ui.Scroll(c.Key(a.route)).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad-12, bottom+48, pagePad-12).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
 		a.startMark(c)
 		defer a.endMark(c)
-		ui.Column(c).PaddingX(12).Gap(22).Children(func() {
+		ui.Column(c).PaddingX(12).Gap(22).MaxWidth(contentWidth(c)).AlignSelf(ui.Center).Children(func() {
 			a.listeningHomeHeader(c)
-			a.homeAlbumShelf(c)
+			for i, sec := range a.library.home.Sections {
+				a.homeSection(c, sec, i)
+			}
 		})
 	})
 }
 
-func (a *app) homeAlbumShelf(c *ui.Context) {
-	p := a.pal
-	added, featured := []music.Album(nil), []music.Album(nil)
-	seen := map[string]bool{}
-	for _, sec := range a.library.home.Sections {
-		switch sec.Title {
-		case T("Recently Added"):
-			for _, tr := range sec.Tracks {
-				al := tr.Album
-				if al.ID == "" || seen[al.ID] {
-					continue
-				}
-				seen[al.ID] = true
-				if len(al.Artists) == 0 {
-					al.Artists = tr.Artists
-				}
-				added = append(added, al)
-			}
-		case T("Featured Albums"):
-			featured = append(featured, sec.Albums...)
-		}
+// homeSection draws a section as the shelf its content calls for, so a source
+// that adds another kind of row needs no new Home code. Sections come in the
+// source's order: Daily Mix and the spotlight first once there is history.
+func (a *app) homeSection(c *ui.Context, sec music.Section, i int) {
+	key := fmt.Sprintf("shelf-%d", i)
+	switch {
+	case len(sec.Tracks) > 0:
+		a.homeTrackShelf(c, sec.Title, key, sec.Tracks)
+	case len(sec.Albums) > 0:
+		a.homeAlbumShelf(c, sec.Title, sec.Subtitle, key, sec.Albums)
+	case len(sec.Playlists) > 0:
+		a.homePlaylistShelf(c, sec.Title, key, sec.Playlists)
 	}
-	if a.homeShelf != "featured" {
-		a.homeShelf = "recent"
+}
+
+// homeAlbumShelf browses an album section sideways rather than as a fixed grid,
+// so a large library is not cut off at the first row.
+func (a *app) homeAlbumShelf(c *ui.Context, title, subtitle, key string, albums []music.Album) {
+	if len(albums) == 0 {
+		return
 	}
-	albums := added
-	if a.homeShelf == "featured" {
-		albums = featured
-	}
-	ui.Column(c).Gap(14).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, T("Your Library")).FontSize(19).FontWeight(700).Grow(1)
-			for _, tab := range []struct{ id, label string }{{"recent", T("Recently Added")}, {"featured", T("Featured Albums")}} {
-				b := ui.ButtonBase(c.Key(tab.id)).Padding(7, 13).Radius(999).Label(tab.label)
-				if a.homeShelf == tab.id {
-					b.Background(p.accent).TextColor(p.onAccent)
-				} else if b.Hovered() {
-					b.Background(p.hover)
-				}
-				b.Children(func() {
-					color := p.muted
-					if a.homeShelf == tab.id {
-						color = p.onAccent
-					}
-					ui.Text(c, tab.label).FontSize(11.5).FontWeight(600).TextColor(color)
-				})
-				if b.Clicked() {
-					a.homeShelf = tab.id
-				}
-			}
-		})
-		if len(albums) == 0 {
-			ui.Text(c, T("No albums to show yet")).FontSize(13).TextColor(p.muted).Margin(8, 0)
-			return
-		}
-		cols := max(2, min(5, a.columns(c, 150)))
-		ui.Grid(c).Columns(cols).GapX(18).GapY(22).Children(func() {
+	ui.Column(c).Gap(12).Children(func() {
+		a.shelfHeading(c, title, subtitle)
+		ui.ScrollHorizontal(c.Key(key)).Height(224).PaddingX(12).Gap(16).Children(func() {
 			for i := range albums {
-				ui.Box(c.Key(albumIdentity{a.library.id, albums[i].ID})).WidthPercent(100).MaxWidth(196).AlignSelf(ui.Start).Children(func() {
+				ui.Box(c.Key(albumIdentity{a.library.id, albums[i].ID})).Width(156).Shrink(0).Children(func() {
 					a.albumCard(c, &albums[i])
 				})
 			}
@@ -479,10 +481,21 @@ func (a *app) homeAlbumShelf(c *ui.Context) {
 	})
 }
 
-func (a *app) homeTrackShelf(c *ui.Context, title string, tracks []music.Track) {
+// shelfHeading is a shelf title with the one line that explains where it came
+// from, such as the artist of a spotlight.
+func (a *app) shelfHeading(c *ui.Context, title, subtitle string) {
+	ui.Column(c).Gap(2).Children(func() {
+		a.section(c, title).Margin(0, 0, 0, 0)
+		if subtitle != "" {
+			ui.Text(c, subtitle).FontSize(11.5).TextColor(a.pal.muted).SingleLine()
+		}
+	})
+}
+
+func (a *app) homeTrackShelf(c *ui.Context, title, key string, tracks []music.Track) {
 	ui.Column(c).Gap(12).Children(func() {
 		a.section(c, title).Margin(0, 0, 0, 0)
-		ui.ScrollHorizontal(c.Key("recent-shelf")).Height(236).PaddingX(12).Gap(16).Children(func() {
+		ui.ScrollHorizontal(c.Key(key)).Height(236).PaddingX(12).Gap(16).Children(func() {
 			for i := range tracks {
 				tr := a.displayTrack(&tracks[i])
 				play := func() { a.pl.PlayTrack(tracks, i) }
@@ -497,10 +510,10 @@ func (a *app) homeTrackShelf(c *ui.Context, title string, tracks []music.Track) 
 	})
 }
 
-func (a *app) homePlaylistShelf(c *ui.Context, title string, lists []music.Playlist) {
+func (a *app) homePlaylistShelf(c *ui.Context, title, key string, lists []music.Playlist) {
 	ui.Column(c).Gap(12).Children(func() {
 		a.section(c, title).Margin(0, 0, 0, 0)
-		ui.ScrollHorizontal(c.Key("playlist-shelf")).Height(236).PaddingX(12).Gap(16).Children(func() {
+		ui.ScrollHorizontal(c.Key(key)).Height(236).PaddingX(12).Gap(16).Children(func() {
 			for i := range lists {
 				ui.Box(c.Key(lists[i].ID)).Width(156).Shrink(0).Children(func() { a.playlistCard(c, &lists[i]) })
 			}

@@ -67,10 +67,23 @@ Native DPI acceptance still requires running the real window and inspecting it; 
 
 ## 5. Defects found by source inspection (not by screenshot)
 
-- The Home hero is 248 px tall even with nothing playing.
-- Two 292 px audit cards sit beside it; type inside falls to 9.5–11 px.
-- The page column has no maximum width.
+- The Home hero was 248 px tall even with nothing playing; phase 2 cuts it to 208 px with a 140 px cover, but no new screenshot exists yet.
+- Two 292 px audit cards sat beside it; phase 2 cuts them to 100 px but keeps the right rail, and they are not visually re-reviewed.
+- The page column had no maximum width; phase 2 caps Home at 1400 px, measured only by code and frame tests.
 - The Vault inspector previously could not explain a missing cover; this pass adds the reason.
 - The disclosure panel animates from zero height, so a single-frame test could not see it; the test helper now settles it.
 
 These are recorded as findings, not as visual approvals.
+
+## 6. Phase 2 status
+
+Home was rendered through `ui.NewTester` with `MM_FRAMES` and inspected at 1440×900 and 900×700:
+
+- `build/phase2-frames/d2-home-light.png`
+- `build/phase2-frames/d2-home-narrow.png`
+- `build/phase2-frames/d2-home-dark.png`
+- `build/phase2-frames/d2-signal-*.png`
+
+The inspection found one real narrow-window defect: the four Library Insights metrics crushed the title to an ellipsis. The metrics now hide below 900 px of content width, and the re-rendered 900×700 frame shows the title and detail entry again.
+
+These are tester-rendered frames, not screenshots of a native window. **No DPI matrix, no full surface matrix, no lossless-library Home, and no human listening session was performed.** The new shelves are structurally tested but only the populated Recent/Playlist Home was visually reviewed.

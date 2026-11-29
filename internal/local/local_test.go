@@ -5,6 +5,10 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
 	"os"
 	"path/filepath"
 	"slices"
@@ -17,9 +21,29 @@ import (
 )
 
 var (
-	jpegData = append([]byte{0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 'J', 'F', 'I', 'F', 0}, bytes.Repeat([]byte{7}, 64)...)
-	pngData  = append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{9}, 64)...)
+	jpegData = encodedCover("jpeg")
+	pngData  = encodedCover("png")
 )
+
+func encodedCover(format string) []byte {
+	img := image.NewRGBA(image.Rect(0, 0, 9, 8))
+	for y := range 8 {
+		for x := range 9 {
+			img.Set(x, y, color.RGBA{R: uint8(x * 24), G: uint8(y * 28), B: 90, A: 255})
+		}
+	}
+	var out bytes.Buffer
+	var err error
+	if format == "jpeg" {
+		err = jpeg.Encode(&out, img, nil)
+	} else {
+		err = png.Encode(&out, img)
+	}
+	if err != nil {
+		panic(err)
+	}
+	return out.Bytes()
+}
 
 func fixture(t *testing.T, name string) []byte {
 	t.Helper()
@@ -1106,7 +1130,7 @@ func sectionTitles(b *music.Browse) []string {
 }
 
 // Home has nothing without music, for the app to show its own empty state, and
-// offers new songs only until something has been played.
+// keeps Recently Added beside playback history, latest albums and playlists.
 func TestHome(t *testing.T) {
 	s := New(t.TempDir())
 	if h, err := s.Home(); err != nil || len(h.Sections) != 0 {
@@ -1123,7 +1147,7 @@ func TestHome(t *testing.T) {
 	old := time.Now().Add(-time.Hour)
 	for i := range homeRows + 2 {
 		path := write(t, filepath.Join(dir, fmt.Sprintf("s%02d.mp3", i)), mp3With(t,
-			[2]string{"TIT2", fmt.Sprintf("Song %02d", i)}, [2]string{"TALB", fmt.Sprintf("Album %02d", i)}))
+			[2]string{"TIT2", fmt.Sprintf("Song %02d", i)}, [2]string{"TALB", fmt.Sprintf("Album %02d", i)}, [2]string{"TPE1", fmt.Sprintf("Artist %02d", i)}))
 		when := old.Add(time.Duration(i) * time.Minute)
 		if err := os.Chtimes(path, when, when); err != nil {
 			t.Fatal(err)
@@ -1136,25 +1160,78 @@ func TestHome(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := sectionTitles(h); !slices.Equal(got, []string{"Albums", "Songs"}) {
+	if got := sectionTitles(h); !slices.Equal(got, []string{"Recently Added", "Featured Albums"}) {
 		t.Fatalf("not played yet: %q", got)
 	}
-	if sec := h.Sections[0]; len(sec.Albums) != homeRows || sec.MorePage != "albums" {
+	if sec := h.Sections[1]; len(sec.Albums) != homeRows || sec.MorePage != "albums" {
 		t.Errorf("albums: %d, %q", len(sec.Albums), sec.MorePage)
 	}
-	sec := h.Sections[1]
-	if len(sec.Tracks) != homeRows || sec.MorePage != "songs" || sec.Tracks[0].Name != fmt.Sprintf("Song %02d", homeRows+1) {
+	sec := h.Sections[0]
+	if len(sec.Tracks) != homeRows || sec.MorePage != "songs" {
 		t.Errorf("songs: %q, %q", names(sec.Tracks), sec.MorePage)
 	}
 
 	s.Played(songNamed(t, s, "Song 03"))
 	s.CreatePlaylist("Now")
 	h, _ = s.Home()
-	if got := sectionTitles(h); !slices.Equal(got, []string{"Recently Played", "Albums", "Playlists"}) {
+	if got := sectionTitles(h); !slices.Equal(got, []string{"Daily Mix", "Artist Spotlight", "Recently Added", "Rediscover", "Recently Played", "Featured Albums", "Playlists"}) {
 		t.Fatalf("played: %q", got)
 	}
-	if got := names(h.Sections[0].Tracks); !slices.Equal(got, []string{"Song 03"}) {
+	if got := names(h.Sections[4].Tracks); !slices.Equal(got, []string{"Song 03"}) {
 		t.Errorf("recent: %q", got)
+	}
+	if got := names(h.Sections[0].Tracks); !slices.Equal(got, []string{"Song 03"}) {
+		t.Errorf("daily mix: %q", got)
+	}
+	if h.Sections[1].Subtitle != "Artist 03" || len(h.Sections[1].Albums) != 1 {
+		t.Errorf("spotlight: %+v", h.Sections[1])
+	}
+}
+
+// Hi-Fi uses the container the scan recorded, and Rediscover leaves out what
+// was played, rather than guessing either from a file name.
+func TestHomeLosslessAndRediscoverUseFacts(t *testing.T) {
+	s := New(t.TempDir())
+	s.cat.Store(buildCatalog([]entry{
+		{identity: identity{ID: "lossless"}, Path: "a.flac", Title: "Lossless", Artist: "A", Album: "Hi", Format: "flac", Added: 10},
+		{identity: identity{ID: "lossy"}, Path: "b.mp3", Title: "Lossy", Artist: "A", Album: "Hi", Format: "mp3", Added: 20},
+		{identity: identity{ID: "unplayed"}, Path: "c.mp3", Title: "Unplayed", Artist: "B", Album: "Lo", Format: "mp3", Added: 30},
+	}))
+	s.Played(s.cat.Load().byID["lossy"].public())
+
+	h, err := s.Home()
+	if err != nil {
+		t.Fatal(err)
+	}
+	byTitle := map[string]music.Section{}
+	for _, sec := range h.Sections {
+		byTitle[sec.Title] = sec
+	}
+	if got := names(byTitle["Hi-Fi Collection"].Tracks); !slices.Equal(got, []string{"Lossless"}) {
+		t.Errorf("hi-fi: %q", got)
+	}
+	if got := names(byTitle["Rediscover"].Tracks); !slices.Equal(got, []string{"Lossless", "Unplayed"}) {
+		t.Errorf("rediscover: %q", got)
+	}
+}
+
+// Recently Added follows known first-index times and never invents them for older indexes.
+func TestRecentlyAddedUsesIndexTime(t *testing.T) {
+	s := New(t.TempDir())
+	s.cat.Store(buildCatalog([]entry{
+		{identity: identity{ID: "unknown"}, Path: "unknown.mp3", Title: "Unknown", Album: "A", Mod: 999},
+		{identity: identity{ID: "newer"}, Path: "newer.mp3", Title: "Newer", Album: "A", Mod: 1, Added: 200},
+		{identity: identity{ID: "older"}, Path: "older.mp3", Title: "Older", Album: "B", Mod: 999, Added: 100},
+	}))
+	h, err := s.Home()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(h.Sections) == 0 || len(h.Sections[0].Tracks) != 2 {
+		t.Fatalf("recently added: %+v", h.Sections)
+	}
+	if got := names(h.Sections[0].Tracks); !slices.Equal(got, []string{"Newer", "Older"}) {
+		t.Errorf("Recently Added used file time or an unknown index time: %q", got)
 	}
 }
 
@@ -1480,5 +1557,69 @@ func TestWAVWithID3(t *testing.T) {
 	s := scanned(t, dir)
 	if tr := songNamed(t, s, "From ID3"); tr.ArtistNames() != "Tagger" || tr.Duration != 1000 {
 		t.Errorf("track: %+v", tr)
+	}
+}
+
+// Only genuinely new files are reported, and moving or retagging one is not an addition.
+func TestNewTrackScanReportsOnlyAdditions(t *testing.T) {
+	dir := t.TempDir()
+	firstPath := write(t, filepath.Join(dir, "a.mp3"), mp3With(t,
+		[2]string{"TIT2", "First"}, [2]string{"TPE1", "Artist"}, [2]string{"TALB", "Album"},
+	))
+	s := scanned(t, dir)
+	first := songNamed(t, s, "First")
+	if got := s.TakeNewTracks(); len(got) != 1 || got[0] != first.ID {
+		t.Fatalf("first scan reported %v, want [%s]", got, first.ID)
+	}
+	if got := s.TakeNewTracks(); len(got) != 0 {
+		t.Fatalf("second drain reported %v", got)
+	}
+
+	rescan(t, s)
+	if got := s.TakeNewTracks(); len(got) != 0 {
+		t.Fatalf("unchanged scan reported %v", got)
+	}
+	write(t, filepath.Join(dir, "b.mp3"), mp3With(t,
+		[2]string{"TIT2", "Second"}, [2]string{"TPE1", "Artist"}, [2]string{"TALB", "Album"},
+	))
+	rescan(t, s)
+	second := songNamed(t, s, "Second")
+	if got := s.TakeNewTracks(); len(got) != 1 || got[0] != second.ID || got[0] == first.ID {
+		t.Fatalf("added file reported %v, want [%s]", got, second.ID)
+	}
+
+	write(t, firstPath, mp3With(t,
+		[2]string{"TIT2", "First Retagged"}, [2]string{"TPE1", "Artist"}, [2]string{"TALB", "Album"},
+	))
+	rescan(t, s)
+	if err := os.Rename(firstPath, filepath.Join(dir, "moved.mp3")); err != nil {
+		t.Fatal(err)
+	}
+	rescan(t, s)
+	if got := s.TakeNewTracks(); len(got) != 0 {
+		t.Fatalf("retag and move reported %v", got)
+	}
+}
+
+// Reports survive multiple completed scans until the app drains them.
+func TestNewTrackScanKeepsUnreportedAdditions(t *testing.T) {
+	dir := t.TempDir()
+	s := scanned(t, dir)
+	if got := s.TakeNewTracks(); len(got) != 0 {
+		t.Fatalf("empty scan reported %v", got)
+	}
+	var want []string
+	for i, name := range []string{"One", "Two", "Three"} {
+		write(t, filepath.Join(dir, fmt.Sprintf("%d.mp3", i)), mp3With(t,
+			[2]string{"TIT2", name}, [2]string{"TPE1", "Artist"}, [2]string{"TALB", "Album"},
+		))
+		rescan(t, s)
+		want = append(want, songNamed(t, s, name).ID)
+	}
+	if got := s.TakeNewTracks(); !slices.Equal(got, want) {
+		t.Fatalf("reported %v, want %v", got, want)
+	}
+	if got := s.TakeNewTracks(); len(got) != 0 {
+		t.Fatalf("second drain reported %v", got)
 	}
 }

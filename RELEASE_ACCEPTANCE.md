@@ -1,4 +1,4 @@
-# RELEASE_ACCEPTANCE — musme 2.0, phase 1
+# RELEASE_ACCEPTANCE — musme 2.0, phase 2
 
 **Date:** 2026-11-29
 **Branch:** `musme/2.0` (cut from `musme/fidelity-audio-r0-r1-r3`, HEAD `b295dba`)
@@ -23,11 +23,13 @@
 | SHA-256 manifest | PASS | `build/musme-2.0-dev/SHA256SUMS` |
 | Music files untouched | PASS by design | no writer path; tests use temp directories |
 | Chinese catalog complete | PASS | `internal/i18n` test |
-| New behaviour tested | PASS | `TestCoverProvenance`; existing enrichment/UI tests restored |
+| New behaviour tested | PASS | `TestCoverProvenance`, `TestHome`, `TestHomeLosslessAndRediscoverUseFacts` |
+| Home renders music, not an audit hero | PASS | generic shelves; one greeting; 208 px Continue Listening; content width cap |
+| Home mix rules are explainable | PASS | built only from `Recent` artists, scanned `Format`, and absent-from-`Recent`; no taste model |
 | No Electron/WebView/cgo introduced | PASS | Go + MyGo only |
 | No stable release published | PASS | no installer, no upload, no version bump |
 | Audible playback | NOT PERFORMED | no listening session in this environment |
-| 2.0 screenshot matrix | NOT PERFORMED | see `VISUAL_REGRESSION.md` |
+| 2.0 screenshot matrix | PARTIAL | Home light + narrow rendered and inspected; dark and other surfaces still open |
 | DPI 100/125/150/200% for 2.0 | NOT PERFORMED | earlier 125% stage evidence only |
 | Performance comparison for 2.0 | NOT PERFORMED | see `PERFORMANCE_COMPARISON.md` |
 
@@ -38,15 +40,15 @@ MyGo!!!!! v0.9.0  build
 ○ Compiling windows/amd64
 ✓ Compiled windows/amd64  3.1s
 • Copied 1 resources next to the executable
-✓ Built musme 1.0.3-dev in 3.8s
+✓ Built musme 1.0.3-dev in 3.5s
   build/musme-2.0-dev/windows-amd64/
     musme.exe    29.7 MB
 ```
 
-SHA-256 of `musme.exe`:
+SHA-256 of `musme.exe` (phase 2 build):
 
 ```text
-e196eee8d228f8c09191504fff665d205c3b9ecd9564f1492f2016a813396325
+d61b443be1020fd914c8dc133a4692b960d7833c9572c782a7dec545abc6e8fb
 ```
 
 The other files and hashes are in `build/musme-2.0-dev/SHA256SUMS`.
@@ -73,12 +75,23 @@ The other files and hashes are in `build/musme-2.0-dev/SHA256SUMS`.
 - `internal/app/tokens.go` with spacing, radii, type, motion, layout and content-width tokens.
 - Page headings and section titles consume the tokens.
 
+**Home restructure (P2)**
+
+- One time-of-day greeting and the real library line replace three stacked welcomes.
+- Continue Listening is 208 px with a 140 px cover, still driven by the shared player.
+- All source sections render: track, album and playlist shelves, sideways for long libraries.
+- Daily Mix uses up to three artists from `Recent`; Artist Spotlight uses the latest play.
+- Hi-Fi reads the container format recorded at scan time (FLAC/WAV only); old index entries are re-read once.
+- Rediscover lists library tracks absent from `Recent`, oldest first, and appears only after a real play.
+- Home content is capped at 1400 px and centred; Signal/Lyrics cards are cut to 100 px but remain a right rail.
+
 ## 4. Not accepted
 
 This build does **not** satisfy the full 2.0 release gate. Not implemented or not verified:
 
-- the music-first Home restructure (Daily Mix, Spotlight, Hi-Fi, Rediscover, Journal);
-- the PlayerDock cleanup and the removal of the Home audit cards;
+- the Listening Journal, which needs play timestamps rather than an invented history;
+- moving the Signal/Lyrics cards fully out of the top rail;
+- the PlayerDock cleanup;
 - the Cinema artist rotation and Minimal mode;
 - Album Adaptive theme;
 - professional audio (exclusive mode, gapless, PEQ, CUE);

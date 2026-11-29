@@ -121,7 +121,7 @@ The repository already contains strong evidence documents (`RELEASE_ACCEPTANCE.m
 
 1. **P0 (this pass):** unblock the test gate; make cover failures explainable; record the real state.
 2. **P1 (this pass, partial):** tokens, typed roles, component inventory; migrate duplicated cards next.
-3. **P2 (next):** replace the Home hero and audit cards with music shelves built from the catalog, including Daily Mix, Spotlight, Recently Added, Hi-Fi and Rediscover; add the Journal only when play timestamps exist.
+3. **P2 (done in phase 2):** Home now renders every source section as a shelf, with rule-based Daily Mix, Spotlight, Hi-Fi (scan-recorded container) and Rediscover. The Journal remains out because no play timestamps exist. The Signal/Lyrics rail is compacted but not yet moved below the shelves.
 4. **P4 (next):** prefetch, retry, and candidate selection on top of the existing service.
 5. P3/P5/P6 after the Home data model is stable, then P7/P8/P9/P10, then P11 evidence.
 
