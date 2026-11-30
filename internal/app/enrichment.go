@@ -837,7 +837,7 @@ func (a *app) startEnrichmentTracks(kind enrich.Kind, tracks []local.VaultTrack,
 	a.enrichment.automatic = false
 	a.enrichment.activeRemaining = nil
 	a.enrichment.done, a.enrichment.total = 0, len(tracks)
-	a.enrichment.current, a.enrichment.status, a.enrichment.failed = "", T("Preparing providers…"), ""
+	a.enrichment.current, a.enrichment.status, a.enrichment.failed = "", T("Getting ready to find lyrics and covers…"), ""
 	a.enrichment.cached, a.enrichment.autoApplied, a.enrichment.review = 0, 0, 0
 	a.enrichment.skipped, a.enrichment.failures = 0, 0
 	a.enrichment.cancel = cancel
@@ -866,7 +866,7 @@ func (a *app) startEnrichmentTracks(kind enrich.Kind, tracks []local.VaultTrack,
 			}
 			service.SetOffline(offline)
 		}
-		status := T("Looking up missing metadata…")
+		status := T("Looking for missing song details…")
 		if background {
 			status = T("Idle maintenance is looking up a small batch…")
 		}
@@ -924,14 +924,14 @@ func (a *app) startEnrichmentTracks(kind enrich.Kind, tracks []local.VaultTrack,
 		}
 		auditFailed := service.AuditError() != nil
 		if auditFailed {
-			status = T("Task finished, but the audit log could not be saved.")
+			status = T("The update finished, but its history couldn't be saved.")
 		}
 		a.post(func() {
 			if a.enrichment.gen != gen {
 				return
 			}
 			if auditFailed {
-				a.enrichment.failed = T("The enrichment audit could not be saved.")
+				a.enrichment.failed = T("Couldn't save the update history.")
 			}
 			a.enrichment.service, a.enrichment.store, a.enrichment.reviews = service, store, reviews
 			a.syncEnrichmentOffline()
@@ -1048,13 +1048,13 @@ var enrichmentKinds = []struct {
 	{enrich.ArtworkKind, T("Artwork")},
 	{enrich.ArtistImageKind, T("Artist Images")},
 	{enrich.ArtistProfileKind, T("Artist Profiles")},
-	{enrich.AlbumMetadataKind, T("Album Metadata")},
-	{enrich.RecordingKind, T("Recording Metadata")},
+	{enrich.AlbumMetadataKind, T("Album Details")},
+	{enrich.RecordingKind, T("Song Details")},
 }
 
 func (a *app) enrichmentCacheUsage() string {
 	if !a.enrichment.cacheMeasured {
-		return T("Measuring enrichment cache…")
+		return T("Checking saved information…")
 	}
 	return Tf("%.1f MB of 2 GB used", float64(a.enrichment.cacheBytes)/(1<<20))
 }
@@ -1074,7 +1074,7 @@ func (a *app) enrichmentNetworkStatus() string {
 
 func (a *app) enrichmentIdleStatus() string {
 	if !a.settings.EnrichmentEnabled {
-		return T("Idle maintenance is off until online enrichment is enabled")
+		return T("Background updates are off until automatic updates are turned on")
 	}
 	if !a.settings.EnrichmentIdle {
 		return T("Idle maintenance is off")
@@ -1101,7 +1101,7 @@ func (a *app) enrichmentIdleStatus() string {
 		return T("Idle maintenance yields to playback")
 	}
 	if a.enrichment.service == nil || a.enrichment.store == nil || a.vault.snapshot == nil {
-		return T("Idle maintenance is waiting for the library and providers")
+		return T("Background updates are waiting for your music library.")
 	}
 	if a.enrichment.idleWaiting {
 		return T("Waiting for five minutes without input")

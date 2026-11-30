@@ -247,18 +247,19 @@ func (a *app) artistHeader(c *ui.Context, d *artistData) {
 	// A narrow window gives the name and the actions the room the photo
 	// was taking, rather than squeezing them into a column beside it.
 	w, _ := c.Size()
-	photo, gap := float32(artistPhotoSize), float32(28)
+	photo, gap := float32(artistPhotoSize), float32(space6)
 	if w < 900 {
-		photo, gap = 140, 20
+		photo, gap = 140, space5
 	}
 	ui.Row(c).Gap(gap).AlignItems(ui.End).Padding(0, 0, 8, 0).Children(func() {
 		ui.Box(c).Size(photo, photo).Radius(photo/2).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
 			a.coverFill(c, ar.ImageURL, 600, photo/2)
 		})
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-			ui.Text(c, T("Artist")).FontSize(12).FontWeight(600).TextColor(p.accent)
-			ui.Text(c, ar.Name).FontSize(typePageTitle).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
+		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(space2).Children(func() {
+			ui.Text(c, T("Artist")).FontSize(typeCaption).FontWeight(weightSemibold).LetterSpacing(0.6).TextColor(p.accent)
+			ui.Text(c, ar.Name).FontSize(typePageTitle).FontWeight(weightBold).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
 			var meta []string
+			prof, hasProfile := a.profileFor(ar.Name)
 			if len(songs) > 0 {
 				meta = append(meta, i18n.Songs(len(songs)))
 			}
@@ -267,8 +268,19 @@ func (a *app) artistHeader(c *ui.Context, d *artistData) {
 			} else if n > 1 {
 				meta = append(meta, Tf("%d albums", n))
 			}
-			ui.Text(c, strings.Join(meta, " · ")).FontSize(13).TextColor(p.muted)
-			ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
+			if hasProfile {
+				if prof.Country != "" {
+					meta = append(meta, prof.Country)
+				}
+				if prof.Born != "" {
+					meta = append(meta, prof.Born)
+				}
+			}
+			ui.Text(c, strings.Join(meta, " · ")).FontSize(typeCaption).TextColor(p.muted)
+			if hasProfile && strings.TrimSpace(prof.Biography) != "" {
+				ui.Text(c, prof.Biography).FontSize(typeCaption).TextColor(p.muted).MaxLines(3).LineHeight(1.5)
+			}
+			ui.Row(c).Gap(10).Margin(space3, 0, 0, 0).Children(func() {
 				if len(songs) > 0 {
 					a.playButtons(c, songs)
 				}
@@ -284,8 +296,8 @@ func (a *app) artistHeader(c *ui.Context, d *artistData) {
 			})
 			if collabs := artistCollaborators(*ar, songs); len(collabs) > 0 {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(4, 0, 0, 0).Children(func() {
-					ui.Text(c, T("Collaborations")).FontSize(12).TextColor(p.muted)
-					ui.RichText(c).FontSize(12.5).TextColor(p.text).Children(func() {
+					ui.Text(c, T("Collaborations")).FontSize(typeCaption).TextColor(p.muted)
+					ui.RichText(c).FontSize(typeCaption).TextColor(p.text).Children(func() {
 						for i, other := range collabs {
 							if i > 0 {
 								ui.Text(c, ", ")
@@ -303,8 +315,8 @@ func (a *app) artistHeader(c *ui.Context, d *artistData) {
 	})
 	// The tabs name the list already: a heading above them repeated the
 	// chosen tab word, so the list starts with the control.
-	ui.Row(c).AlignItems(ui.Center).Margin(28, 0, 14, 0).Children(func() {
-		segmented(c.Key("tab"), &d.tab, T("Songs"), T("Albums"), T("Images"))
+	ui.Row(c).AlignItems(ui.Center).Margin(space6, 0, space3, 0).Children(func() {
+		segmented(c.Key("tab"), p, &d.tab, T("Songs"), T("Albums"), T("Images"))
 	})
 }
 

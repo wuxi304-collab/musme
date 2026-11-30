@@ -70,6 +70,7 @@ type Source struct {
 	indexDirty bool          // an old index needs its first-indexed times saved
 	newTracks  []string      // tracks first indexed by the latest completed scan
 	saves      int64         // counts changes to lib, for writing the latest
+	watch      folderWatchState
 
 	// saveMu keeps writes of library.json in order, without holding up mu.
 	saveMu sync.Mutex
@@ -216,6 +217,12 @@ func pageOf[T any](all []T, offset int) ([]T, bool) {
 	offset = min(max(offset, 0), len(all))
 	end := min(offset+pageSize, len(all))
 	return all[offset:end], end < len(all)
+}
+
+// AllTracks returns every track in the catalog, in catalog order, for
+// looking across the whole library rather than a page of it.
+func (s *Source) AllTracks() []music.Track {
+	return publicTracks(s.cat.Load().items)
 }
 
 func (s *Source) Search(query string, kind music.SearchKind, offset int) (*music.SearchResult, error) {

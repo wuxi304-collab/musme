@@ -406,10 +406,10 @@ func (a *app) playerBar(c *ui.Context) {
 		ui.Row(c).Grow(1).Basis(0).MinWidth(170).Children(func() {
 			if tr == nil {
 				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(48, 48).Radius(8).Background(p.hover).Center().Children(func() {
+					ui.Box(c).Size(48, 48).Radius(radiusControl).Background(p.hover).Center().Children(func() {
 						ui.Icon(c, iconWave).Size(18, 18).TextColor(p.muted)
 					})
-					ui.Text(c, T("Not Playing")).FontSize(13).TextColor(p.muted)
+					ui.Text(c, T("Not Playing")).FontSize(typeBody).TextColor(p.muted)
 				})
 				return
 			}
@@ -428,14 +428,14 @@ func (a *app) playerBar(c *ui.Context) {
 				mini.Children(func() {
 					a.cover(c, tr.Album.ImageURL, 120, 48, npFromRadius).Shadow(0, 2, 8, 0, p.cardShade)
 					if hovered {
-						ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(8).Center().
+						ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(radiusControl).Center().
 							Background(ui.RGBA(0, 0, 0, 0.35)).TextColor(ui.RGB(255, 255, 255)).Children(func() {
 							ui.Icon(c, iconDown).Size(18, 18).Rotate(180)
 						})
 					}
 				})
 				ui.Column(c).Shrink(1).MinWidth(0).Gap(3).Children(func() {
-					ui.Text(c, tr.Name).FontSize(13.5).FontWeight(600).SingleLine()
+					ui.Text(c, tr.Name).FontSize(typeBody).FontWeight(weightSemibold).SingleLine()
 					// What it is waiting on shows in place of the artists.
 					var sub string
 					color := p.muted
@@ -443,17 +443,17 @@ func (a *app) playerBar(c *ui.Context) {
 					case pl.Loading():
 						sub = T("Buffering…")
 					case pl.Err() != "":
-						sub, color = pl.Err(), p.accent
+						sub, color = T("This song can't play right now"), p.accent
 					case pl.OutputErr() != "":
 						// The song plays, and nothing is heard: the output
 						// device did not open, and the position runs on
 						// over silence.
-						sub, color = Tf("No sound: %s", pl.OutputErr()), p.accent
+						sub, color = T("Sound output isn't working. Check your speakers or headphones."), p.accent
 					}
 					if sub == "" {
-						a.artistLinks(c, tr, p.muted, p.text).FontSize(12).SingleLine()
+						a.artistLinks(c, tr, p.muted, p.text).FontSize(typeCaption).SingleLine()
 					} else {
-						ui.Text(c, sub).FontSize(12).TextColor(color).SingleLine()
+						ui.Text(c, sub).FontSize(typeCaption).TextColor(color).SingleLine()
 					}
 				})
 			})
@@ -467,15 +467,15 @@ func (a *app) playerBar(c *ui.Context) {
 		ui.Column(c).Width(440).Shrink(1).MinWidth(280).Gap(0).AlignItems(ui.Stretch).Children(func() {
 			a.transport(c, p.text, p.muted, p.accent, 18)
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(-4, 0, 0, 0).Children(func() {
-				ui.Text(c, clock(pl.Position())).FontSize(10.5).FontFeatures("tnum").TextColor(p.faint).Width(34).TextAlign(ui.End)
+				ui.Text(c, clock(pl.Position())).FontSize(typeMicro).FontFeatures("tnum").TextColor(p.faint).Width(38).TextAlign(ui.End)
 				a.scrubber(c.Key("bar-scrub"), &a.barScrub, p.press, p.text.Alpha(0.75), 40, p.accent).Grow(1)
-				ui.Text(c, clock(pl.Duration())).FontSize(10.5).FontFeatures("tnum").TextColor(p.faint).Width(34)
+				ui.Text(c, clock(pl.Duration())).FontSize(typeMicro).FontFeatures("tnum").TextColor(p.faint).Width(38)
 			})
 		})
 
 		// Lyrics, queue, measured output and volume.
 		ui.Row(c).Grow(1).Basis(0).MinWidth(controls + 56).Justify(ui.End).AlignItems(ui.Center).Gap(space1).Children(func() {
-			a.qualityBadge(c, pl.Stream(), p.accent)
+			a.qualityBadge(c, pl.Stream(), p.accent, false)
 			lyr := p.muted
 			if a.nowPlaying {
 				lyr = p.accent

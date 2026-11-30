@@ -15,17 +15,17 @@ func TestLabSecurityStatusIsReadOnly(t *testing.T) {
 	a.settingsPage = "experiments"
 	tt := ui.NewTester(a.settingsView, 1200, 900)
 	settled(tt)
-	verification, ok := tt.AccessByRole(ui.RoleSwitch, "Plugin Source Verification")
+	verification, ok := tt.AccessByRole(ui.RoleSwitch, "Plugin File Checks")
 	if !ok || !verification.Disabled || !verification.Checked || verification.Description == "" {
 		t.Fatalf("plugin verification must be disabled and explained: %+v, present=%v", verification, ok)
 	}
-	migration, ok := tt.AccessByRole(ui.RoleSwitch, "Stable Track ID")
+	migration, ok := tt.AccessByRole(ui.RoleSwitch, "Track Identity")
 	if !ok || !migration.Disabled || migration.Checked {
 		t.Fatalf("stable ID migration must remain unavailable: %+v, present=%v", migration, ok)
 	}
-	clickSettingRole(t, tt, ui.RoleSwitch, "Plugin Source Verification")
+	clickSettingRole(t, tt, ui.RoleSwitch, "Plugin File Checks")
 	tt.Frame()
-	after, _ := tt.AccessByRole(ui.RoleSwitch, "Plugin Source Verification")
+	after, _ := tt.AccessByRole(ui.RoleSwitch, "Plugin File Checks")
 	if !after.Disabled || !after.Checked {
 		t.Fatal("clicking plugin verification changed installer policy")
 	}

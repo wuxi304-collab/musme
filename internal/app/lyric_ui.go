@@ -9,22 +9,15 @@ import (
 	"musme/internal/lyrics"
 )
 
-// lyricCaption says where a song's words came from and in what shape, or why
-// there are none. It is drawn above the lines, never used to decide what plays.
+// lyricCaption gives the song's lyric state without putting parser diagnostics
+// above the words. Provenance and raw reasons remain in Lyric Details.
 func (a *app) lyricCaption(c *ui.Context, meta lyrics.Meta, loaded, hasLines bool, color ui.Color) {
-	parts := make([]string, 0, 4)
-	if meta.Source != "" {
-		parts = append(parts, meta.Source)
-	}
-	if meta.Format != "" {
-		parts = append(parts, meta.Format)
-	}
-	parts = append(parts, lyricStatus(meta, loaded, hasLines))
-	if len(parts) == 0 {
+	status := lyricStatus(meta, loaded, hasLines)
+	if status == "" {
 		return
 	}
 	ui.Row(c.Key("lyric-caption")).Padding(0, 12, 8, 12).Children(func() {
-		ui.Text(c, strings.Join(parts, " · ")).FontSize(11).TextColor(color)
+		ui.Text(c, status).FontSize(11).TextColor(color)
 	})
 }
 
@@ -46,9 +39,8 @@ func lyricStatus(meta lyrics.Meta, loaded, hasLines bool) string {
 	return T("No lyrics found")
 }
 
-// lyricReason puts a source's short reason in the listener's language. What a
-// parser said in its own words is kept as it was, for it is more useful than
-// a general phrase.
+// lyricReason puts a source's short reason in the listener's language. Unknown
+// parser wording stays in Lyric Details instead of the ordinary lyric view.
 func lyricReason(reason string) string {
 	switch reason {
 	case "source has no lyrics":
@@ -62,7 +54,7 @@ func lyricReason(reason string) string {
 	case "the source could not read them":
 		return T("The source could not read the words")
 	}
-	return Tf("No lyrics: %s", reason)
+	return T("Lyrics are temporarily unavailable")
 }
 
 // lyricDetails keeps provenance and parser diagnostics readable without
@@ -81,7 +73,7 @@ func (a *app) lyricDetails(c *ui.Context, meta lyrics.Meta, text, muted, surface
 		if meta.Reason != "" {
 			ui.Row(c).Gap(8).Children(func() {
 				ui.Text(c, T("Reason")).FontSize(11).TextColor(muted).Width(62)
-				ui.Text(c, lyricStatus(meta, true, false)).FontSize(11.5).Grow(1).MinWidth(0)
+				ui.Text(c, meta.Reason).FontSize(11.5).Grow(1).MinWidth(0)
 			})
 		}
 		if meta.Detail != "" {

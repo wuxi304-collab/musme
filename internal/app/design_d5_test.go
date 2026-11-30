@@ -63,7 +63,7 @@ func TestDesignD5Matrix(t *testing.T) {
 							t.Fatal(err)
 						}
 					case "signal":
-						if err := tt.Click("Open Signal"); err != nil {
+						if err := tt.Click("Show Playback Details"); err != nil {
 							t.Fatal(err)
 						}
 					case "lens":
@@ -178,7 +178,7 @@ func TestDesignSupplementalMatrix(t *testing.T) {
 					if state != "quality-unknown" {
 						a.pl.SetStream(&music.Stream{Type: "flac", Quality: strings.TrimPrefix(state, "quality-")})
 					}
-					anchor = "Open Signal"
+					anchor = "Show Playback Details"
 				case "lyrics-read-error":
 					a.pl.Cue([]music.Track{song("lyrics", "Unreadable Words")})
 					a.pl.SetLyrics(lyrics.Build("[00:01.00]original words\n", ""))
@@ -265,7 +265,7 @@ func TestDesignDpiMatrix(t *testing.T) {
 							t.Fatal(err)
 						}
 					case "signal":
-						if err := tt.Click("Open Signal"); err != nil {
+						if err := tt.Click("Show Playback Details"); err != nil {
 							t.Fatal(err)
 						}
 					}
@@ -401,7 +401,7 @@ func d5Surface(t *testing.T, surface string) (*app, func(*ui.Context), string) {
 		a.pl.SetStream(&music.Stream{Type: "flac", Quality: "lossless"})
 		a.pl.Seek(75 * time.Second)
 		if surface == "signal" {
-			return a, a.view, "Playback Details"
+			return a, a.view, "Show Playback Details"
 		}
 		return a, a.view, "Continue Listening"
 	case "song-list":

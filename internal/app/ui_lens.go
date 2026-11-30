@@ -174,7 +174,7 @@ func (a *app) lensCommands(query string) []lensItem {
 		a.open(route{page: pageVault})
 	})
 	if a.pl.Current() != nil {
-		add("signal", T("Open Signal"), T("Measured playback details"), T("Navigation"), func() {
+		add("signal", T("Show Playback Details"), T("Measured playback details"), T("Navigation"), func() {
 			a.nowPlaying, a.signalOpen = true, true
 		})
 		add("queue", T("Open Queue"), T("Playback queue"), T("Navigation"), a.openQueueDrawer)

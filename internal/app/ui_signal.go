@@ -138,7 +138,7 @@ func (a *app) signalPopover(c *ui.Context, anchor ui.Element, open *bool) {
 		panel.AttachTo(anchor, at, self).Margin(0, 0, 8, 0).Width(min(410, w-24)).MaxHeight(room).
 			Padding(16).Radius(14).Background(pop.fill).Border(0.5, pop.edge).Shadow(0, 12, 36, -8, ui.RGBA(0, 0, 0, 0.24)).
 			Gap(12).Label(T("Playback Details"))
-		ui.Row(c).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
 			ui.Icon(c, iconWave).Size(18, 18).TextColor(a.pal.accent)
 			ui.Column(c).Grow(1).Basis(0).Gap(1).Children(func() {
 				ui.Text(c, T("Playback Details")).FontSize(15).FontWeight(700)

@@ -16,7 +16,7 @@ var white = ui.RGB(255, 255, 255)
 // npSpring is how Now Playing comes and goes, sliding or growing out of the
 // player bar's cover and shrinking back into it, and how it springs back
 // from a pull too short to close it.
-var npSpring = ui.SpringOptions{Duration: 320 * time.Millisecond}
+var npSpring = ui.SpringOptions{Duration: motionStageDuration}
 
 // npFade is how Now Playing comes and goes while the desktop asks for less
 // motion: it fades, in place.
@@ -368,18 +368,18 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *music.Track, art *artwork, accen
 					a.songMenu(c.Key("more"), tr, 22, white.Alpha(0.7)).Margin(0, -8, 0, 0)
 				})
 				a.npRise(a.scrubber(c.Key("np-scrub"), &a.npScrub, white.Alpha(0.18), white.Alpha(0.9), 16, accent.Mix(white, 0.35)), 2)
-				// As tall with the quality's badge as without it: the badge goes
+				// As tall with the measurement as without it: the label goes
 				// while the next song loads, and the column would move with it.
-				a.npRise(ui.Row(c).Height(16).AlignItems(ui.Center), 2).Children(func() {
-					ui.Text(c, clock(pl.Position())).FontSize(11).FontFeatures("tnum").TextColor(white.Alpha(0.5))
-					ui.Spacer(c)
-					a.qualityBadge(c, pl.Stream(), ui.Hex("#f5d58a"))
+				a.npRise(ui.Row(c).Height(24).AlignItems(ui.Center).Gap(6), 2).Children(func() {
+					ui.Text(c, clock(pl.Position())).FontSize(typeMicro).FontFeatures("tnum").TextColor(white.Alpha(0.5))
+					ui.Text(c, "·").FontSize(typeMicro).TextColor(white.Alpha(0.25))
+					a.qualityBadge(c, pl.Stream(), white, true)
 					ui.Spacer(c)
 					status := "-" + clock(pl.Duration()-pl.Position())
 					if pl.Loading() {
 						status = T("Buffering…")
 					}
-					ui.Text(c, status).FontSize(11).FontFeatures("tnum").TextColor(white.Alpha(0.5))
+					ui.Text(c, status).FontSize(typeMicro).FontFeatures("tnum").TextColor(white.Alpha(0.5))
 				})
 				a.npRise(ui.Box(c).Margin(14, 0, 18, 0), 3).Children(func() {
 					a.transport(c, white, white.Alpha(0.45), accent, 28)
@@ -528,7 +528,7 @@ func (a *app) radioChip(c *ui.Context, name string) {
 	if chip.Hovered() {
 		bg, fg, cross = white.Alpha(0.12), white.Alpha(0.85), 1
 	}
-	chip.Background(chip.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond})).TextColor(fg)
+	chip.Background(chip.AnimateColor("bg", bg, ui.Animation{Duration: motionHoverDuration})).TextColor(fg)
 	chip.Children(func() {
 		ui.Icon(c, iconRadio).Size(12, 12)
 		ui.Text(c, radioLabel(name)).FontSize(11.5).FontWeight(700).LetterSpacing(0.3)
@@ -542,28 +542,39 @@ func (a *app) radioChip(c *ui.Context, name string) {
 // qualityBadge opens the measured playback details without inferring quality
 // from a container. With nothing measured it is only the Signal icon: an
 // "Unknown" chip was as loud as a real measurement and drew the eye more than
-// the music did, so the words wait until there is something to say.
-func (a *app) qualityBadge(c *ui.Context, st *music.Stream, color ui.Color) {
+// the music did, so the words wait until there is something to say. A
+// measurement is a quiet word beside the time, not a bordered tag: no plate,
+// no icon, brightening only under the pointer.
+func (a *app) qualityBadge(c *ui.Context, st *music.Stream, color ui.Color, compact bool) {
 	label := qualityLabel(st)
 	known := st != nil && label != T("Unknown")
-	b := ui.ButtonBase(c.Key("quality")).MinWidth(40).MinHeight(40).Radius(4).
-		Label(T("Open Signal")).Description(label).Tooltip(T("Open Signal"))
+	b := ui.ButtonBase(c.Key("quality")).MinWidth(40).Padding(1, 2).Radius(radiusControl).Center().
+		Label(T("Show Playback Details")).Description(label).Tooltip(T("Playback Details"))
+	if compact {
+		b.MinHeight(24)
+	} else {
+		b.MinHeight(40)
+	}
 	bg := ui.Transparent
 	if b.Hovered() {
 		bg = color.Alpha(0.08)
 	}
 	b.Background(b.AnimateColor("bg", bg, motionHover))
 	if known {
-		b.Padding(1, 6).Border(1, color.Alpha(0.55))
+		fg := color.Alpha(0.72)
+		if b.Hovered() {
+			fg = color
+		}
 		b.Children(func() {
-			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, iconQuality).Size(11, 11).TextColor(color)
-				ui.Text(c, label).FontSize(9.5).FontWeight(800).LetterSpacing(0.6).TextColor(color)
-			})
+			ui.Text(c, label).FontSize(typeMicro).FontWeight(weightSemibold).LetterSpacing(0.3).TextColor(fg)
 		})
 	} else {
+		fg := color.Alpha(0.5)
+		if b.Hovered() {
+			fg = color.Alpha(0.8)
+		}
 		b.Children(func() {
-			ui.Icon(c, iconQuality).Size(15, 15).TextColor(color.Alpha(0.5))
+			ui.Icon(c, iconQuality).Size(14, 14).TextColor(fg)
 		})
 	}
 	if b.Clicked() {
@@ -609,11 +620,13 @@ func (a *app) paneTab(c *ui.Context, i int, label string) {
 	b := ui.ButtonBase(c.Key(i)).Padding(6, 14).Radius(999).FocusRing(false).Label(label)
 	bg, fg := ui.Transparent, white.Alpha(0.55)
 	if a.npPane == i {
-		bg, fg = white.Alpha(0.14), white
+		// A dark capsule keeps the white label readable over a bright cover's
+		// tint, where a white wash left white words with little contrast.
+		bg, fg = ui.RGBA(0, 0, 0, 0.3), white
 	} else if b.Hovered() {
 		bg = white.Alpha(0.06)
 	}
-	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
+	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: motionHoverDuration}))
 	b.Children(func() {
 		if i != paneComments {
 			ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(fg)
@@ -697,6 +710,7 @@ func (a *app) lyricHead(c *ui.Context, lines []lyrics.Line, loaded bool) {
 		lines, loaded := a.pl.Lyrics()
 		ui.Column(c).Grow(1).Children(func() { a.lyricCaption(c, a.pl.LyricsInfo(), loaded, len(lines) > 0, white.Alpha(0.42)) })
 		a.lyricToolsButton(c)
+		a.desktopLyricsToggle(c, white)
 		a.lyricWorkbenchButton(c)
 		a.lyricToggle(c, hasTranslation, white)
 	})
@@ -737,6 +751,9 @@ func (a *app) timedLines(c *ui.Context, scroll ui.Element, lines []lyrics.Line, 
 	// Japanese lyrics are drawn in a Japanese font, kanji and kana alike;
 	// their translations in the app's language.
 	lang := lyrics.Lang(lines)
+	// The translation follows the reading size, as the desktop lyrics'
+	// does, so a large setting does not leave it behind as a footnote.
+	translationSize := min(24, max(15, st.size*0.56))
 	scroll.Children(func() {
 		ui.Column(c).Gap(6).Translate(0, -lag).Children(func() {
 			for i, l := range lines {
@@ -788,7 +805,7 @@ func (a *app) timedLines(c *ui.Context, scroll ui.Element, lines []lyrics.Line, 
 							ui.Text(c, l.Text).Lang(lang).FontSize(st.size).FontWeight(st.weight).LineHeight(st.lineHeight).LetterSpacing(-0.4).TextColor(white)
 						}
 						if l.Translation != "" {
-							ui.Text(c, l.Translation).FontSize(17).FontWeight(600).TextColor(white.Alpha(0.7))
+							ui.Text(c, l.Translation).FontSize(translationSize).FontWeight(600).TextColor(white.Alpha(0.7))
 						}
 					})
 				})
@@ -915,7 +932,7 @@ func (a *app) queuePane(c *ui.Context) {
 		i := order[r]
 		tr := &pl.Queue()[i]
 		playing := r == at
-		row := ui.ButtonBase(c.Key(i)).Height(58).PaddingX(10).Gap(14).Radius(12).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
+		row := ui.ButtonBase(c.Key(i)).Height(58).PaddingX(10).Gap(14).Radius(radiusPanel).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
 			ContextMenu(a.songItems(tr, ""))
 		switch {
 		case playing:
@@ -927,12 +944,18 @@ func (a *app) queuePane(c *ui.Context) {
 			row.Opacity(0.4)
 		}
 		row.Children(func() {
+			if playing {
+				// A quiet copper edge marks the song playing, as the track rows do.
+				ui.Box(c).Absolute().Left(2).Top(20).Size(3, 18).Radius(2).Background(cinemaCopper)
+			}
 			a.cover(c, tr.Album.ImageURL, 96, 42, 7)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-				ui.Text(c, tr.Name).FontSize(14).FontWeight(600).SingleLine()
-				a.artistLinks(c, tr, white.Alpha(0.55), white).FontSize(12.5).SingleLine()
+				// The edge carries the copper; the title stays white to keep
+				// its contrast over covers of any colour.
+				ui.Text(c, tr.Name).FontSize(typeBody).FontWeight(weightMedium).SingleLine()
+				a.artistLinks(c, tr, white.Alpha(0.55), white).FontSize(typeCaption).SingleLine()
 			})
-			ui.Text(c, clock(tr.Length())).FontSize(12).FontFeatures("tnum").TextColor(white.Alpha(0.4))
+			ui.Text(c, clock(tr.Length())).FontSize(typeCaption).FontFeatures("tnum").TextColor(white.Alpha(0.4))
 		})
 		if row.Clicked() && !tr.Unavailable && !playing {
 			pl.Jump(i)

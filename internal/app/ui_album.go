@@ -130,14 +130,14 @@ func (a *app) albumHeader(c *ui.Context, d *albumData) {
 	lib := a.library
 	al := &d.album.Album
 	tracks := d.album.Tracks
-	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
-		ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
-			a.coverFill(c, al.ImageURL, 600, 14)
+	ui.Row(c).Gap(space6).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
+		ui.Box(c).Size(212, 212).Radius(radiusHero).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
+			a.coverFill(c, al.ImageURL, 600, radiusHero)
 		})
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-			ui.Text(c, T("Album")).FontSize(12).FontWeight(600).TextColor(p.accent)
-			ui.Text(c, al.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
-			ui.RichText(c).FontSize(13).TextColor(p.muted).Children(func() {
+		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(space2).Children(func() {
+			ui.Text(c, T("Album")).FontSize(typeCaption).FontWeight(weightSemibold).LetterSpacing(0.6).TextColor(p.accent)
+			ui.Text(c, al.Name).FontSize(typePageTitle).FontWeight(weightBold).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
+			ui.RichText(c).FontSize(typeCaption).TextColor(p.muted).Children(func() {
 				for i, ar := range al.Artists {
 					if i > 0 {
 						ui.Text(c, ", ")
@@ -158,7 +158,7 @@ func (a *app) albumHeader(c *ui.Context, d *albumData) {
 				}
 				ui.Text(c, sep+strings.Join(meta, " · "))
 			})
-			ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
+			ui.Row(c).Gap(10).Margin(space3, 0, 0, 0).Children(func() {
 				a.playButtons(c, tracks)
 				if lib.can("saveAlbum") {
 					icon, label := iconPlus, TC("Save", "library")
@@ -326,44 +326,28 @@ func (a *app) albumCard(c *ui.Context, al *music.Album) {
 	al = &item
 	lib := a.library
 	p := a.pal
-	card := ui.ButtonBase(c).Column().Gap(8).AlignItems(ui.Stretch).FocusRing(false).Label(al.Name)
+	var play func()
+	var menu func(*ui.Menu)
+	titleTrailing := func() {}
 	if lib.can("album") {
-		card.ContextMenu(a.albumMenu(lib, al))
+		play = func() { a.playAlbum(lib, al) }
+		menu = a.albumMenu(lib, al)
+		titleTrailing = func() {
+			more := iconButton(c.Key("more"), iconMore, 16, p.muted, T("More"))
+			more.Menu(a.albumMenu(lib, al)).Shrink(0).Margin(0, 0, 0, -4)
+		}
 	}
-	hovered := card.Hovered()
-	card.Children(func() {
-		art := ui.Box(c).AspectRatio(1).Radius(10)
-		lift := ui.Pose{}
-		if hovered {
-			lift = ui.Pose{Y: -3}
-			art.Shadow(0, 12, 28, -6, p.cardShade)
-		} else {
-			art.Shadow(0, 2, 8, -2, p.cardShade)
-		}
-		art.AnimatePose(lift, motionSelect)
-		art.Children(func() {
-			a.coverFill(c, al.ImageURL, 400, 10)
-			if lib.can("album") {
-				a.coverPlayButton(c, hovered, func() { a.playAlbum(lib, al) })
-			}
-		})
-		ui.Row(c).Gap(4).AlignItems(ui.Start).Children(func() {
-			ui.Text(c, al.Name).FontSize(13).FontWeight(500).MaxLines(2).LineHeight(1.35).Grow(1).MinWidth(0)
-			if lib.can("album") {
-				more := iconButton(c.Key("more"), iconMore, 16, p.muted, T("More"))
-				more.Menu(a.albumMenu(lib, al)).Shrink(0).Margin(0, 0, 0, -4)
-			}
-		})
-		var meta []string
-		if a.route.page != pageArtist && len(al.Artists) > 0 {
-			meta = append(meta, artistNames(al.Artists))
-		}
-		if len(al.Released) >= 4 {
-			meta = append(meta, al.Released[:4])
-		}
-		ui.Text(c, strings.Join(meta, " · ")).FontSize(12).TextColor(p.muted).SingleLine().Margin(-6, 0, 0, 0)
-	})
-	if card.Clicked() && lib.can("album") {
+	var meta []string
+	if a.route.page != pageArtist && len(al.Artists) > 0 {
+		meta = append(meta, artistNames(al.Artists))
+	}
+	if len(al.Released) >= 4 {
+		meta = append(meta, al.Released[:4])
+	}
+	if a.coverCardShell(c, coverCardContent{
+		name: al.Name, cover: al.ImageURL, subtitle: strings.Join(meta, " · "), subtitleAlways: true, gap: 8,
+		play: play, menu: menu, titleTrailing: titleTrailing,
+	}) && lib.can("album") {
 		a.openPage(route{page: pageAlbum, src: lib.id, id: al.ID})
 	}
 }

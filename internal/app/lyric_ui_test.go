@@ -27,15 +27,15 @@ func TestLyricOffsetShiftsWords(t *testing.T) {
 	}
 }
 
-// A source's short reason is shown in the listener's language, and one the
-// app does not know is kept rather than replaced with a blank.
+// A source's known short reason is shown in the listener's language, while an
+// unknown parser message stays out of the ordinary lyric view.
 func TestLyricReasonShown(t *testing.T) {
 	defer i18n.SetLanguage(i18n.English)
 	if got := lyricReason("no timed lines"); got == "" {
 		t.Errorf("known reason became %q", got)
 	}
-	if got := lyricReason("something new"); !strings.Contains(got, "something new") {
-		t.Errorf("unknown reason became %q", got)
+	if got := lyricReason("something new"); got != "Lyrics are temporarily unavailable" {
+		t.Errorf("unknown reason leaked into the ordinary view as %q", got)
 	}
 }
 

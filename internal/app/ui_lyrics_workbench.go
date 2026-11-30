@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -46,16 +47,15 @@ type lyricWorkbenchState struct {
 	InitialOffsetMS int64 `json:"initialOffsetMs,omitempty"`
 	Calibration     map[int]time.Duration
 
-	Selected  int                   `json:"-"`
-	Layer     lyricWorkbenchLayer   `json:"-"`
-	EditText  string                `json:"-"`
-	Message   string                `json:"-"`
-	Error     string                `json:"-"`
-	SavedPath string                `json:"-"`
-	List      ui.ListState          `json:"-"`
-	Scroll    ui.ScrollState        `json:"-"`
-	Gen       uint64                `json:"-"`
-	Pending   *lyricWorkbenchImport `json:"-"`
+	Selected int                   `json:"-"`
+	Layer    lyricWorkbenchLayer   `json:"-"`
+	EditText string                `json:"-"`
+	Message  string                `json:"-"`
+	Error    string                `json:"-"`
+	List     ui.ListState          `json:"-"`
+	Scroll   ui.ScrollState        `json:"-"`
+	Gen      uint64                `json:"-"`
+	Pending  *lyricWorkbenchImport `json:"-"`
 }
 
 type lyricWorkbenchLayer uint8
@@ -455,7 +455,8 @@ func (a *app) importLyricWorkbench(w *lyricWorkbenchState) {
 			}
 			w.Busy = false
 			if err != nil {
-				w.Error = Tf("Couldn't import lyrics: %s", err)
+				log.Printf("importing lyrics: %v", err)
+				w.Error = T("Couldn't import these lyrics. Try another file.")
 				return
 			}
 			if path == "" {
@@ -546,7 +547,8 @@ func (a *app) exportLyricWorkbench(w *lyricWorkbenchState) {
 	}
 	original, err := lyrics.EncodeLRC(originalLines)
 	if err != nil {
-		w.Error = Tf("Couldn't export lyrics: %s", err)
+		log.Printf("encoding lyrics export: %v", err)
+		w.Error = T("Couldn't export these lyrics. Please try again.")
 		return
 	}
 	files := []lyricWorkbenchExport{{Name: "original", Data: original}}
@@ -564,7 +566,8 @@ func (a *app) exportLyricWorkbench(w *lyricWorkbenchState) {
 		transliteration = slices.DeleteFunc(transliteration, func(l lyrics.Line) bool { return l.Text == "" })
 		text, e := lyrics.EncodeLRC(transliteration)
 		if e != nil {
-			w.Error = Tf("Couldn't export lyrics: %s", e)
+			log.Printf("encoding transliteration export: %v", e)
+			w.Error = T("Couldn't export these lyrics. Please try again.")
 			return
 		}
 		files = append(files, lyricWorkbenchExport{Name: "transliteration", Data: text})
@@ -608,7 +611,8 @@ func (a *app) exportLyricWorkbench(w *lyricWorkbenchState) {
 			}
 			w.Busy = false
 			if e != nil {
-				w.Error = Tf("Couldn't export lyrics: %s", e)
+				log.Printf("saving lyrics export: %v", e)
+				w.Error = T("Couldn't export these lyrics. Please try again.")
 			} else if path != "" {
 				w.Message = T("Lyrics exported. Audio tags and source sidecars were not changed.")
 			}
@@ -636,7 +640,8 @@ func (a *app) saveLyricWorkbenchDraft(w *lyricWorkbenchState) {
 	doc := w.document()
 	data, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
-		w.Error = err.Error()
+		log.Printf("preparing lyrics draft: %v", err)
+		w.Error = T("Couldn't save your lyric draft. Please try again.")
 		return
 	}
 	path := lyricWorkbenchDraftPath(w.Track)
@@ -651,9 +656,10 @@ func (a *app) saveLyricWorkbenchDraft(w *lyricWorkbenchState) {
 			}
 			w.Busy = false
 			if err != nil {
-				w.Error = Tf("Couldn't save draft: %s", err)
+				log.Printf("saving lyrics draft: %v", err)
+				w.Error = T("Couldn't save your lyric draft. Please try again.")
 			} else {
-				w.SavedPath, w.Message = path, T("Draft saved in app data. Locked lyrics were not replaced.")
+				w.Message = T("Draft saved for this song.")
 			}
 		})
 	}()
@@ -702,7 +708,8 @@ func (a *app) loadLyricWorkbenchDraft(w *lyricWorkbenchState) {
 			}
 			w.Busy = false
 			if err != nil {
-				w.Error = Tf("Couldn't load draft: %s", err)
+				log.Printf("loading lyrics draft: %v", err)
+				w.Error = T("Couldn't load the saved draft for this song.")
 				return
 			}
 			w.Locked, w.VersionMismatch = doc.Locked, doc.VersionMismatch
@@ -720,8 +727,43 @@ func (a *app) loadLyricWorkbenchDraft(w *lyricWorkbenchState) {
 	}()
 }
 
+// desktopLyricsToggle puts the floating words on the desktop, or takes them
+// away. It is quiet like the other header tools, copper while on.
+func (a *app) desktopLyricsToggle(c *ui.Context, color ui.Color) {
+	on := a.settings.DesktopLyrics
+	b := ui.ButtonBase(c.Key("desktop-lyrics-toggle")).Size(28, 28).Center().Radius(radiusControl).
+		FocusRing(false).Label(T("Desktop Lyrics")).Tooltip(T("Desktop Lyrics"))
+	fg := color.Alpha(0.55)
+	if on {
+		fg = cinemaCopper
+	}
+	if b.Hovered() {
+		b.Background(color.Alpha(0.07))
+	}
+	b.Children(func() {
+		ui.Icon(c, iconLaptop).Size(15, 15).TextColor(fg)
+	})
+	if b.Clicked() {
+		a.setDesktopLyrics(!on)
+	}
+}
+
+// lyricWorkbenchButton is a quiet header action: words in the view's ink, a
+// soft wash under the pointer, rather than the default button's light plate
+// standing out over the dark Now Playing stage.
 func (a *app) lyricWorkbenchButton(c *ui.Context) {
-	if ui.Button(c.Key("lyrics-workbench"), T("Lyrics Workbench")).Clicked() {
+	b := ui.ButtonBase(c.Key("lyrics-workbench")).Padding(4, 8).Radius(radiusControl).
+		AlignItems(ui.Center).FocusRing(false).Label(T("Lyrics Workbench")).Tooltip(T("Lyrics Workbench"))
+	fg := white.Alpha(0.55)
+	if b.Hovered() {
+		fg = white.Alpha(0.92)
+		b.Background(white.Alpha(0.07))
+	}
+	b.TextColor(fg)
+	b.Children(func() {
+		ui.Text(c, T("Lyrics Workbench")).FontSize(typeCaption).FontWeight(weightSemibold).TextColor(fg)
+	})
+	if b.Clicked() {
 		a.lyricWorkbench.Open = true
 	}
 }
@@ -885,7 +927,8 @@ func (a *app) lyricWorkbenchContents(c *ui.Context, w *lyricWorkbenchState, load
 				}
 				if apply.Clicked() {
 					if err := a.applyLyricWorkbench(w); err != nil {
-						w.Error = err.Error()
+						log.Printf("applying lyrics draft: %v", err)
+						w.Error = T("Couldn't apply these lyrics. Review the draft and try again.")
 					}
 				}
 				unlock := ui.Button(c.Key("workbench-unlock"), T("Unlock for Editing"))
@@ -897,9 +940,6 @@ func (a *app) lyricWorkbenchContents(c *ui.Context, w *lyricWorkbenchState, load
 					w.Message = T("Unlocked for this playback. Source files remain unchanged.")
 				}
 			})
-			if w.SavedPath != "" {
-				ui.Text(c, w.SavedPath).FontSize(10).TextColor(p.muted).SingleLine()
-			}
 			ui.Text(c, T("Source and parser provenance")).FontSize(11).FontWeight(700).TextColor(p.muted)
 			a.lyricDetails(c, w.Meta, p.text, p.muted, p.hover)
 		})
@@ -930,7 +970,8 @@ func (a *app) lyricWorkbenchImportChoice(c *ui.Context, w *lyricWorkbenchState) 
 			}
 			if replace.Clicked() {
 				if err := a.applyImportedLyrics(w, pending); err != nil {
-					w.Error = err.Error()
+					log.Printf("applying imported lyrics: %v", err)
+					w.Error = T("Couldn't apply these lyrics. Review the import and try again.")
 				}
 			}
 			if ui.Button(c.Key("import-cancel"), T("Cancel Import")).Clicked() {

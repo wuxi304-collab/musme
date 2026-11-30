@@ -58,6 +58,7 @@ type route struct {
 type app struct {
 	win   *mygo.Window
 	notch *notch
+	desk  *desktopLyrics
 	tray  *mygo.Tray // the icon in the menu bar or notification area, while it shows
 	art   *artCache
 	pl    *player.Player
@@ -126,6 +127,8 @@ type app struct {
 	settingsUnderTop  bool // the settings' page has scrolled under its top edge
 
 	suggestions suggestState // what the search field's query may be after
+	lyricSearch lyricSearchState
+	profiles    artistProfileCache
 	lens        lensState
 	vault       vaultState
 	enrichment  enrichmentState
@@ -212,6 +215,9 @@ func (a *app) post(fn func()) {
 	a.win.Update(func() {
 		fn()
 		a.redraw()
+		if a.desk != nil {
+			a.desk.sync()
+		}
 	})
 }
 
@@ -221,6 +227,9 @@ func (a *app) redraw() {
 	}
 	if a.notch != nil && a.notch.win != nil {
 		a.notch.win.Invalidate()
+	}
+	if a.desk != nil && a.desk.win != nil {
+		a.desk.win.Invalidate()
 	}
 	if a.settingsWin != nil {
 		a.settingsWin.Invalidate()
@@ -277,10 +286,12 @@ func (a *app) makeSources() {
 	a.route = route{page: pageHome, src: a.library.id}
 	a.local.OnChange(func() {
 		a.post(func() {
+			a.lyricSearch = lyricSearchState{gen: a.lyricSearch.gen + 1}
 			a.libraryChanged(builtIn)
 			a.collectNewLocalTracks()
 		})
 	})
+	a.local.WatchFolders(a.local.Folders())
 }
 
 // enabledChanged lists the plugins that are on. There's always one: with all of
@@ -410,6 +421,10 @@ func Run() error {
 		if runtime.GOOS == "darwin" {
 			a.notch = newNotch(a)
 		}
+		// Desktop lyrics are a window of their own, over other apps, made
+		// even while off: turning them on finds it ready.
+		a.desk = newDesktopLyrics(a)
+		a.desk.sync()
 		// From the menu bar alone, the Dock icon shows while the window
 		// does.
 		a.syncDock()
@@ -495,6 +510,9 @@ func Run() error {
 		if a.tray != nil {
 			a.tray.Destroy()
 		}
+		if a.local != nil {
+			a.local.Close()
+		}
 		a.closeSources()
 	})
 	mygo.App.OnWindowAllClosed(func() {})
@@ -522,6 +540,15 @@ func Run() error {
 func (a *app) playbackChanged() {
 	a.keepSession()
 	a.syncCaptions()
+	if a.desk != nil {
+		// The floating words follow what the player does: a new song, a
+		// pause, or lyrics arriving after the window is already up.
+		a.post(func() {
+			if a.desk != nil {
+				a.desk.sync()
+			}
+		})
+	}
 	if a.pl.Playing() || a.pl.Loading() {
 		a.cancelEnrichment(T("Paused for playback"))
 	} else {

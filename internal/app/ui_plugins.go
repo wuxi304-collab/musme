@@ -128,7 +128,7 @@ func (a *app) pluginsPage(c *ui.Context) {
 			if a.route.id == communityTab {
 				tab = 1
 			}
-			if segmented(c.Key("tab"), &tab, T("Installed"), T("Community")) {
+			if segmented(c.Key("tab"), a.pal, &tab, T("Installed"), T("Community")) {
 				a.choosePluginsTab(tab == 1)
 			}
 			ui.Box(c).Margin(0, -8, 0, 0).Children(func() { a.installMenu(c, p) })

@@ -170,6 +170,25 @@ func TestHomeFrameBudget(t *testing.T) {
 	}
 }
 
+// Lab's static preview and effect switches come to rest without a decorative loop.
+func TestLabFrameBudget(t *testing.T) {
+	a := newTestApp()
+	a.settingsPage = "experiments"
+	a.settings.Smoke, a.settings.Fog, a.settings.GrowFromCover = true, true, true
+	a.settings.StageSparks = true
+	tt := ui.NewTester(a.settingsView, 1200, 900)
+	settled(tt)
+	if _, ok := tt.Find("Demo Preview"); !ok {
+		t.Fatal("the Lab preview is missing")
+	}
+	tt.Advance(2 * time.Second)
+	tt.Frame()
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Error("Lab asks for frames while its static preview is idle")
+	}
+}
+
 // Another song's backdrop fades in over the last one's, which is then let
 // go, so that the backdrop stops asking for frames.
 func TestBackdropFadeEnds(t *testing.T) {

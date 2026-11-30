@@ -240,7 +240,7 @@ func (a *app) artistArchive(c *ui.Context, lib *library, page *music.ArtistPage)
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, T("Songs and Albums")).FontSize(18).FontWeight(750).Grow(1)
 			if len(tracks) > 0 || len(albums) > 0 || a.artistGalleryCount(lib.id, page.Artist.ID) > 0 {
-				segmented(c, tab, T("Songs"), T("Albums"), T("Images"))
+				segmented(c, a.pal, tab, T("Songs"), T("Albums"), T("Images"))
 			}
 		})
 		if *tab == artistImages {

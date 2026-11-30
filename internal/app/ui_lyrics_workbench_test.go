@@ -69,6 +69,77 @@ func TestLyricWorkbenchImportChangesPreviewTimestamps(t *testing.T) {
 	}
 }
 
+// Import failures explain what to do next without exposing local paths or parser internals.
+func TestLyricWorkbenchImportFailureHidesFileDetails(t *testing.T) {
+	defer i18n.SetLanguage(i18n.English)
+	a, w := workbenchTestApp(t, "[00:02.00]old line\n")
+	path := filepath.Join(t.TempDir(), "private-folder", "broken.lrc")
+	real := pickLyricWorkbenchFile
+	pickLyricWorkbenchFile = func(*app) (string, error) { return path, nil }
+	defer func() { pickLyricWorkbenchFile = real }()
+	posted := posts(a)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Grow(1).Basis(0).MinHeight(0).Children(func() {
+			a.lyricWorkbenchContents(c, w, true, 640)
+		})
+	}, 1100, 760)
+	tt.Frame()
+	if err := tt.Click("Import"); err != nil {
+		t.Fatal(err)
+	}
+	runPost(t, posted)
+	tt.Frame()
+	if w.Error != T("Couldn't import these lyrics. Try another file.") {
+		t.Fatalf("import error = %q", w.Error)
+	}
+	for _, text := range tt.Texts() {
+		if strings.Contains(text, "private-folder") || strings.Contains(text, "broken.lrc") || strings.Contains(text, "cannot find") {
+			t.Errorf("raw import failure reached the workbench: %q", text)
+		}
+	}
+}
+
+// Draft save and load keep internal storage paths out of the workbench.
+func TestLyricWorkbenchDraftMessagesHideStoragePaths(t *testing.T) {
+	defer i18n.SetLanguage(i18n.English)
+	a, w := workbenchTestApp(t, "[00:02.00]old line\n")
+	posted := posts(a)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Grow(1).Basis(0).MinHeight(0).Children(func() {
+			a.lyricWorkbenchContents(c, w, true, 640)
+		})
+	}, 1100, 760)
+	tt.Frame()
+	if err := tt.Click("Save Draft"); err != nil {
+		t.Fatal(err)
+	}
+	runPost(t, posted)
+	tt.Frame()
+	path := lyricWorkbenchDraftPath(w.Track)
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("draft was not saved: %v", err)
+	}
+	if w.Message != T("Draft saved for this song.") {
+		t.Fatalf("save message = %q", w.Message)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Load Draft"); err != nil {
+		t.Fatal(err)
+	}
+	runPost(t, posted)
+	tt.Frame()
+	if w.Error != T("Couldn't load the saved draft for this song.") {
+		t.Fatalf("load error = %q", w.Error)
+	}
+	for _, text := range tt.Texts() {
+		if strings.Contains(text, "lyrics-workbench") || strings.Contains(text, "draft-") || strings.Contains(text, path) {
+			t.Errorf("draft storage details reached the workbench: %q", text)
+		}
+	}
+}
+
 // The global offset moves only the effective preview, never the source clock.
 func TestLyricWorkbenchOffsetPreservesSourceTimes(t *testing.T) {
 	defer i18n.SetLanguage(i18n.English)

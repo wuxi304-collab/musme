@@ -41,6 +41,17 @@ type settings struct {
 	// NotchGreeted says the notch showed itself, once, as the first song
 	// played (greet).
 	NotchGreeted bool `json:"notchGreeted"`
+	// DesktopLyrics shows the words of the song playing on the desktop, over
+	// other apps.
+	DesktopLyrics bool `json:"desktopLyrics,omitempty"`
+	// DesktopLyricsPlace is where they go: "bottom", "lower", "middle",
+	// "top", or "" for the screen's own, which reads the wallpaper.
+	DesktopLyricsPlace string `json:"desktopLyricsPlace,omitempty"`
+	// DesktopLyricsSize is "small", "large", or "" for the screen's width.
+	DesktopLyricsSize string `json:"desktopLyricsSize,omitempty"`
+	// DesktopLyricsColor is "light", "dark", or "" for the screen's own,
+	// which reads the wallpaper behind them.
+	DesktopLyricsColor string `json:"desktopLyricsColor,omitempty"`
 	// Quality is what's asked of sources: standard, high or lossless. A source
 	// may ignore it.
 	Quality string `json:"quality"`

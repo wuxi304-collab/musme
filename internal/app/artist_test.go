@@ -114,6 +114,22 @@ func TestArtistAlbums(t *testing.T) {
 	}
 }
 
+// An album's breadcrumb returns to the library without using browser history.
+func TestAlbumBreadcrumbReturnsToLibrary(t *testing.T) {
+	a := newTestApp()
+	a.albums["8"] = &albumData{album: &music.AlbumPage{Album: music.Album{ID: "8", Name: "Record"}}}
+	a.open(route{page: pageAlbum, id: "8"})
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+	if err := tt.Click("Back to Music Library"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.route != (route{page: pageHome, src: "fake"}) {
+		t.Fatalf("breadcrumb opened %+v", a.route)
+	}
+}
+
 // An album cover plays its uncached tracks and queues them without opening the page.
 func TestAlbumCardPlaybackAndQueue(t *testing.T) {
 	a := newTestApp()

@@ -25,7 +25,7 @@ func TestPlayerBarControlsStayHitSized(t *testing.T) {
 
 	for _, label := range []string{
 		"Open Now Playing", "Shuffle", "Previous", "Play/Pause", "Next", "Repeat",
-		"Open Signal", "Lyrics", "Queue", "Volume",
+		"Show Playback Details", "Lyrics", "Queue", "Volume",
 	} {
 		r, ok := tt.Find(label)
 		if !ok {
@@ -43,7 +43,7 @@ func TestPlayerBarControlsStayHitSized(t *testing.T) {
 	if !ok {
 		t.Fatal("no progress bar")
 	}
-	for _, label := range []string{"Open Signal", "Lyrics", "Queue", "Volume"} {
+	for _, label := range []string{"Show Playback Details", "Lyrics", "Queue", "Volume"} {
 		r, _ := tt.Find(label)
 		if progress.X+progress.W > r.X+0.5 {
 			t.Errorf("progress bar ends at %.1f, under %s at %.1f", progress.X+progress.W, label, r.X)
@@ -51,7 +51,7 @@ func TestPlayerBarControlsStayHitSized(t *testing.T) {
 	}
 
 	// With nothing measured it is only the Signal icon, not an "Unknown" chip.
-	if badge, ok := tt.Find("Open Signal"); !ok || badge.W > 50 {
+	if badge, ok := tt.Find("Show Playback Details"); !ok || badge.W > 50 {
 		t.Errorf("quality badge is %.1f wide with no measurement", badge.W)
 	}
 }

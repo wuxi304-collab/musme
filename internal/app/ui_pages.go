@@ -31,8 +31,18 @@ func (a *app) heading(c *ui.Context, title, sub string) {
 	})
 }
 
+// section is one titled shelf on a page: a copper tick names it, and a
+// hairline carries the eye across to the rest of the row, so a long page has
+// one rhythm rather than a stack of bare headings.
 func (a *app) section(c *ui.Context, title string) ui.Element {
-	return ui.Text(c, title).FontSize(typeSection).FontWeight(weightBold).LetterSpacing(-0.3).Margin(space8, 0, space4, 0)
+	row := ui.Row(c).Gap(space2).AlignItems(ui.Center).
+		Margin(space8, 0, space4, 0)
+	row.Children(func() {
+		ui.Box(c).Size(3, 16).Radius(2).Shrink(0).Background(a.pal.accent.Alpha(0.8))
+		ui.Text(c, title).FontSize(typeSection).FontWeight(weightBold).LetterSpacing(-0.3).Shrink(0)
+		ui.Box(c).Grow(1).Height(1).Background(a.pal.hairline).Margin(space3, 0, 0, 0)
+	})
+	return row
 }
 
 // homePage is what the source makes up itself, if it does; else what it played
@@ -133,7 +143,7 @@ func (a *app) homeLibraryLine() string {
 func (a *app) continueListening(c *ui.Context) {
 	tr := a.displayTrack(a.pl.Current())
 	p := a.pal
-	card := ui.Box(c.Key("continue")).Grow(1).Basis(0).MinWidth(0).MinHeight(208).Radius(18).
+	card := ui.Box(c.Key("continue")).Grow(1).Basis(0).MinWidth(0).MinHeight(208).Radius(radiusHero).
 		Background(p.surface).Border(1, p.hairline).Label(T("Continue Listening"))
 	if tr != nil {
 		card.ContextMenu(a.songItems(tr, ""))
@@ -159,14 +169,14 @@ func (a *app) continueListening(c *ui.Context) {
 				})
 			})
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(7).Children(func() {
-				ui.Text(c, T("Continue Listening")).FontSize(11.5).FontWeight(700).TextColor(p.accent).LetterSpacing(0.5)
+				ui.Text(c, T("Continue Listening")).FontSize(typeMicro).FontWeight(weightBold).TextColor(p.accent).LetterSpacing(0.5)
 				if tr == nil {
-					ui.Text(c, T("Choose something to play")).FontSize(21).FontWeight(700).MaxLines(2)
-					ui.Text(c, T("Your current track and listening progress will appear here.")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.4)
+					ui.Text(c, T("Choose something to play")).FontSize(typeSection).FontWeight(weightBold).MaxLines(2)
+					ui.Text(c, T("Your current track and listening progress will appear here.")).FontSize(typeCaption).TextColor(p.muted).MaxLines(2).LineHeight(1.4)
 					return
 				}
-				ui.Text(c, tr.Name).FontSize(20).FontWeight(700).SingleLine()
-				ui.Text(c, tr.ArtistNames()).FontSize(12).TextColor(p.muted).SingleLine()
+				ui.Text(c, tr.Name).FontSize(typeSection).FontWeight(weightBold).SingleLine()
+				ui.Text(c, tr.ArtistNames()).FontSize(typeCaption).TextColor(p.muted).SingleLine()
 				progress := float32(0)
 				if d := a.pl.Duration(); d > 0 {
 					progress = float32(max(0, min(1, a.pl.Position()/d)))
@@ -175,7 +185,7 @@ func (a *app) continueListening(c *ui.Context) {
 					ui.Box(c).Grow(1).Height(4).Radius(2).Background(p.press).Children(func() {
 						ui.Box(c).WidthPercent(progress * 100).Height(4).Radius(2).Background(p.accent)
 					})
-					ui.Text(c, clock(a.pl.Position())).FontSize(10.5).TextColor(p.muted)
+					ui.Text(c, clock(a.pl.Position())).FontSize(typeMicro).FontFeatures("tnum").TextColor(p.muted)
 				})
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					label, icon := T("Resume"), iconPlay
@@ -196,29 +206,32 @@ func (a *app) continueListening(c *ui.Context) {
 
 func (a *app) homeShortcuts(c *ui.Context) {
 	p := a.pal
-	ui.Row(c).Shrink(0).Gap(10).Children(func() {
-		signal := ui.ButtonBase(c.Key("signal")).Grow(1).Basis(0).MinWidth(0).Height(40).PaddingX(14).Gap(8).Radius(10).Border(1, p.hairline).
+	// The shortcuts take the width their labels need, so no locale or window
+	// has to be measured for them; stacked under the card they centre.
+	row := ui.Row(c).Shrink(0).Gap(10).Justify(ui.Center)
+	row.Children(func() {
+		signal := ui.ButtonBase(c.Key("signal")).Height(minHitTarget).PaddingX(12).Gap(space2).Radius(radiusControl).Border(1, p.hairline).
 			Background(p.surface).Label(T("Playback Details")).AlignItems(ui.Center).Justify(ui.Center)
 		if signal.Hovered() {
 			signal.Background(p.hover)
 		}
 		signal.Children(func() {
 			ui.Icon(c, iconSignal).Size(16, 16).TextColor(p.accent)
-			ui.Text(c, T("Playback Details")).FontSize(12.5).FontWeight(600).SingleLine()
+			ui.Text(c, T("Playback Details")).FontSize(typeCaption).FontWeight(weightSemibold).SingleLine()
 		})
 		if signal.Clicked() {
 			a.signalOpen, a.volumeOpen = false, false
 			a.homeSignalOpen = !a.homeSignalOpen
 		}
 		a.signalPopover(c, signal, &a.homeSignalOpen)
-		lyrics := ui.ButtonBase(c.Key("lyrics")).Grow(1).Basis(0).MinWidth(0).Height(40).PaddingX(14).Gap(8).Radius(10).Border(1, p.hairline).
+		lyrics := ui.ButtonBase(c.Key("lyrics")).Height(minHitTarget).PaddingX(12).Gap(space2).Radius(radiusControl).Border(1, p.hairline).
 			Background(p.surface).Label(T("Lyrics")).AlignItems(ui.Center).Justify(ui.Center)
 		if lyrics.Hovered() {
 			lyrics.Background(p.hover)
 		}
 		lyrics.Children(func() {
 			ui.Icon(c, iconLyrics).Size(16, 16).TextColor(p.accent)
-			ui.Text(c, T("Lyrics")).FontSize(12.5).FontWeight(600).SingleLine()
+			ui.Text(c, T("Lyrics")).FontSize(typeCaption).FontWeight(weightSemibold).SingleLine()
 		})
 		if lyrics.Clicked() && a.pl.Current() != nil {
 			a.nowPlaying, a.npPane = true, a.lyricsPaneChosen()
@@ -266,7 +279,7 @@ func (a *app) localLibraryStrip(c *ui.Context) {
 			if a.homeInsightOpen {
 				disclosureLabel = T("Hide details")
 			}
-			more := ui.ButtonBase(c.Key("library-insight-toggle")).Padding(8, 10).Radius(8).Label(disclosureLabel)
+			more := ui.ButtonBase(c.Key("library-insight-toggle")).MinHeight(minHitTarget).Padding(8, 10).Radius(radiusControl).Label(disclosureLabel)
 			more.Children(func() { ui.Text(c, disclosureLabel).FontSize(11.5).FontWeight(600).TextColor(p.accent) })
 			if more.Clicked() {
 				a.homeInsightOpen = !a.homeInsightOpen
@@ -547,19 +560,27 @@ func (a *app) coverCardWith(c *ui.Context, name, cover string, _ *ui.SVG, sub st
 	return a.coverCardWithOptions(c, name, cover, nil, sub, play, nil, nil)
 }
 
-// coverCardWithOptions adds a track's favorite and context actions without
-// giving album and playlist cards controls they cannot use.
-func (a *app) coverCardWithOptions(c *ui.Context, name, cover string, _ *ui.SVG, sub string, play func(), tr *music.Track, menu func(*ui.Menu)) bool {
+type coverCardContent struct {
+	name           string
+	cover          string
+	subtitle       string
+	subtitleAlways bool
+	gap            float32
+	play           func()
+	menu           func(*ui.Menu)
+	titleTrailing  func()
+	artworkOverlay func()
+}
+
+func (a *app) coverCardShell(c *ui.Context, content coverCardContent) bool {
 	p := a.pal
-	// From the top: a grid stretches the cards of a row as tall as the
-	// tallest, whose name or line under it takes two lines.
-	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).Justify(ui.Start).FocusRing(false).Label(name)
-	if menu != nil {
-		card.ContextMenu(menu)
+	card := ui.ButtonBase(c).Column().Gap(content.gap).AlignItems(ui.Stretch).Justify(ui.Start).FocusRing(false).Label(content.name)
+	if content.menu != nil {
+		card.ContextMenu(content.menu)
 	}
 	hovered := card.Hovered()
 	card.Children(func() {
-		art := ui.Box(c).AspectRatio(1).Radius(10)
+		art := ui.Box(c).AspectRatio(1).Radius(radiusCover)
 		lift := ui.Pose{}
 		if hovered {
 			lift = ui.Pose{Y: -3}
@@ -569,23 +590,48 @@ func (a *app) coverCardWithOptions(c *ui.Context, name, cover string, _ *ui.SVG,
 		}
 		art.AnimatePose(lift, motionSelect)
 		art.Children(func() {
-			a.coverFill(c, cover, 400, 10)
-			if play != nil {
-				a.coverPlayButton(c, hovered, play)
+			a.coverFill(c, content.cover, 400, radiusCover)
+			if content.play != nil {
+				a.coverPlayButton(c, hovered, content.play)
 			}
-			if tr != nil && a.trackLib(tr).canLike(tr) {
-				ui.Box(c.Key("like")).Absolute().Top(6).Left(6).Size(40, 40).Radius(999).Center().
-					Background(p.surface.Alpha(0.9)).Children(func() {
-					a.likeButton(c, tr, 16, p.muted)
-				})
+			if content.artworkOverlay != nil {
+				content.artworkOverlay()
 			}
 		})
-		ui.Text(c, name).FontSize(13).FontWeight(500).MaxLines(2).LineHeight(1.35)
-		if sub != "" {
-			ui.Text(c, sub).FontSize(12).TextColor(p.muted).SingleLine().Margin(-6, 0, 0, 0)
+		title := func() {
+			ui.Text(c, content.name).FontSize(typeBody).FontWeight(weightMedium).MaxLines(2).LineHeight(1.35)
+		}
+		if content.titleTrailing == nil {
+			title()
+		} else {
+			ui.Row(c).Gap(4).AlignItems(ui.Start).Children(func() {
+				ui.Text(c, content.name).FontSize(typeBody).FontWeight(weightMedium).MaxLines(2).LineHeight(1.35).Grow(1).MinWidth(0)
+				content.titleTrailing()
+			})
+		}
+		if content.subtitleAlways || content.subtitle != "" {
+			ui.Text(c, content.subtitle).FontSize(typeCaption).TextColor(p.muted).SingleLine().Margin(-4, 0, 0, 0)
 		}
 	})
 	return card.Clicked()
+}
+
+// coverCardWithOptions adds a track's favorite and context actions without
+// giving album and playlist cards controls they cannot use.
+func (a *app) coverCardWithOptions(c *ui.Context, name, cover string, _ *ui.SVG, sub string, play func(), tr *music.Track, menu func(*ui.Menu)) bool {
+	var artworkOverlay func()
+	if tr != nil && a.trackLib(tr).canLike(tr) {
+		artworkOverlay = func() {
+			ui.Box(c.Key("like")).Absolute().Top(6).Left(6).Size(40, 40).Radius(999).Center().
+				Background(a.pal.surface.Alpha(0.9)).Children(func() {
+				a.likeButton(c, tr, 16, a.pal.muted)
+			})
+		}
+	}
+	return a.coverCardShell(c, coverCardContent{
+		name: name, cover: cover, subtitle: sub, gap: 10,
+		play: play, menu: menu, artworkOverlay: artworkOverlay,
+	})
 }
 
 // coverFill fills its parent with a cover, its corners rounded by radius.
@@ -842,7 +888,7 @@ func (a *app) trackRow(c *ui.Context, tracks []music.Track, i int, covers bool, 
 	// An album's page has no column of the album its songs are on.
 	wide := w-navWidth(c) > 820 && a.route.page != pageAlbum
 	playing := sameTrack(a.pl.Current(), tr)
-	row := ui.ButtonBase(c.Key(tr.ID)).Height(52).PaddingX(12).Gap(14).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
+	row := ui.ButtonBase(c.Key(tr.ID)).Height(trackRowH).PaddingX(12).Gap(14).Radius(radiusControl).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
 		ContextMenu(a.songItems(tr, pid))
 	hovered := row.Hovered()
 	bg := ui.Transparent
@@ -852,12 +898,17 @@ func (a *app) trackRow(c *ui.Context, tracks []music.Track, i int, covers bool, 
 	case hovered:
 		bg = p.hover
 	}
-	row.Background(row.AnimateColor("bg", bg, ui.Animation{Duration: 100 * time.Millisecond}))
+	row.Background(row.AnimateColor("bg", bg, motionHover))
 	if tr.Unavailable {
 		row.Opacity(0.42).Description(T("Unavailable"))
 	}
 	a.wantLike(tr)
 	row.Children(func() {
+		// A quiet copper edge marks the song playing without tinting the whole
+		// row, so a long list still reads as a list.
+		if playing {
+			ui.Box(c).Absolute().Left(2).Top(17).Size(3, 18).Radius(2).Background(p.accent)
+		}
 		ui.Box(c).Width(26).Center().Children(func() {
 			switch {
 			case playing:
@@ -865,7 +916,7 @@ func (a *app) trackRow(c *ui.Context, tracks []music.Track, i int, covers bool, 
 			case hovered && !tr.Unavailable:
 				ui.Icon(c, iconPlay).Size(13, 13).TextColor(p.text)
 			default:
-				ui.Textf(c, "%d", i+1).FontSize(13).FontFeatures("tnum").TextColor(p.faint)
+				ui.Textf(c, "%d", i+1).FontSize(typeCaption).FontFeatures("tnum").TextColor(p.faint)
 			}
 		})
 		if covers {
@@ -876,15 +927,15 @@ func (a *app) trackRow(c *ui.Context, tracks []music.Track, i int, covers bool, 
 			if playing {
 				name = p.accent
 			}
-			ui.Text(c, tr.Name).FontSize(14).FontWeight(500).TextColor(name).SingleLine()
+			ui.Text(c, tr.Name).FontSize(typeBody).FontWeight(weightMedium).TextColor(name).SingleLine()
 			if tr.Unavailable {
-				ui.Text(c, T("Unavailable")).FontSize(12.5).TextColor(p.muted).SingleLine()
+				ui.Text(c, T("Unavailable")).FontSize(typeCaption).TextColor(p.muted).SingleLine()
 			} else {
-				a.artistLinks(c, tr, p.muted, p.text).FontSize(12.5).SingleLine().Shrink(1).MinWidth(0)
+				a.artistLinks(c, tr, p.muted, p.text).FontSize(typeCaption).SingleLine().Shrink(1).MinWidth(0)
 			}
 		})
 		if wide {
-			album := ui.RichText(c).Grow(2).Basis(0).MinWidth(0).FontSize(12.5).TextColor(p.muted).SingleLine()
+			album := ui.RichText(c).Grow(2).Basis(0).MinWidth(0).FontSize(typeCaption).TextColor(p.muted).SingleLine()
 			album.Children(func() {
 				if tr.Album.ID == "" || !a.trackLib(tr).can("album") {
 					ui.Text(c, tr.Album.Name)
@@ -899,7 +950,7 @@ func (a *app) trackRow(c *ui.Context, tracks []music.Track, i int, covers bool, 
 				a.likeButton(c.Key("like"), tr, 15, p.muted)
 			}
 		})
-		ui.Text(c, clock(tr.Length())).FontSize(12.5).FontFeatures("tnum").TextColor(p.faint).Width(44).TextAlign(ui.End)
+		ui.Text(c, clock(tr.Length())).FontSize(typeCaption).FontFeatures("tnum").TextColor(p.faint).Width(46).TextAlign(ui.End)
 	})
 	if row.Clicked() && !tr.Unavailable {
 		a.pl.PlayTrack(tracks, i)

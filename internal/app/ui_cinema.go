@@ -140,6 +140,7 @@ func (a *app) stagePane(c *ui.Context, tr *music.Track, art *artwork, accent ui.
 			a.paneTabs(c)
 			a.stageStyleButton(c)
 			a.lyricToolsButton(c)
+			a.desktopLyricsToggle(c, white)
 			a.lyricWorkbenchButton(c)
 		})
 		a.stage(c, tr, accent)

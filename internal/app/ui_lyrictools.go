@@ -220,7 +220,7 @@ func (a *app) lyricToolsDialog(c *ui.Context) {
 					a.lyricCaption(c, a.pl.LyricsInfo(), loaded, len(lines) > 0, p.muted)
 					a.lyricDetails(c, a.pl.LyricsInfo(), p.text, p.muted, p.hover)
 				})
-				ui.Text(c, T("Draft text stays in memory while the track plays. Applied edits block automatic replacement for this app session. No lyrics file or audio tag is written.")).FontSize(12).TextColor(p.muted).LineHeight(1.4)
+				ui.Text(c, T("Your edits last while this song plays and won't change your music files.")).FontSize(12).TextColor(p.muted).LineHeight(1.4)
 				if ui.Button(c.Key("open-lyric-draft"), T("Edit Current Line")).Clicked() {
 					a.lyricTools = false
 					a.openLyricDraft()
@@ -286,7 +286,7 @@ func (a *app) lyricDraftDialog(c *ui.Context) {
 						}
 					})
 				}
-				ui.Text(c, T("Edited lines use line-level timing. Word timings are cleared rather than invented.")).FontSize(11.5).TextColor(p.muted).LineHeight(1.4)
+				ui.Text(c, T("Edited lines keep the song's line timing; word-by-word highlighting is removed for those lines.")).FontSize(11.5).TextColor(p.muted).LineHeight(1.4)
 			})
 		})
 		ui.Row(c).Wrap().Gap(8).Children(func() {
@@ -316,7 +316,7 @@ func (a *app) lyricDraftDialog(c *ui.Context) {
 			}
 		})
 		if d.applied {
-			ui.Text(c, T("Playback keeps the last applied in-memory draft.")).FontSize(11).TextColor(p.muted)
+			ui.Text(c, T("Playback will keep your last applied edits.")).FontSize(11).TextColor(p.muted)
 		}
 	})
 }

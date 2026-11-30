@@ -24,9 +24,24 @@ func navWidth(c *ui.Context) float32 {
 	return sidebarWidth
 }
 
+func (a *app) themePalette(t *ui.Theme) palette {
+	p := paletteFor(t)
+	if a.settings.Appearance != "album" || a.pl == nil || a.art == nil {
+		return p
+	}
+	tr := a.pl.Current()
+	if tr == nil || tr.Album.ImageURL == "" {
+		return p
+	}
+	if art := a.art.get(sized(tr.Album.ImageURL, 400), false); art != nil {
+		return adaptivePalette(p, art.tint)
+	}
+	return p
+}
+
 func (a *app) view(c *ui.Context) {
 	t := *c.Theme()
-	a.pal = paletteFor(&t)
+	a.pal = a.themePalette(&t)
 	p := a.pal
 	applyDesignTheme(c, &t, p)
 
@@ -312,7 +327,7 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	b.Background(b.AnimateColor("bg", bg, motionHover))
 	color := p.text
 	if selected {
-		color = p.accent
+		color = p.onSelection
 	}
 	b.Children(func() {
 		ui.Icon(c, icon).Size(20, 20).TextColor(color)
@@ -441,6 +456,59 @@ func edgeShown(el ui.Element, under bool) float32 {
 	return el.AnimateTo("shown", target, ui.Animation{Duration: 180 * time.Millisecond})
 }
 
+type breadcrumbItem struct {
+	title  string
+	target *route
+}
+
+// breadcrumbItems derives a page's place in the library from what is loaded,
+// rather than treating the listener's back history as a hierarchy.
+func (a *app) breadcrumbItems() []breadcrumbItem {
+	var title string
+	switch a.route.page {
+	case pageAlbum:
+		if d := a.albums[a.route.id]; d != nil && d.album != nil {
+			title = d.album.Album.Name
+		}
+	case pageArtist:
+		if d := a.artists[a.route.id]; d != nil && d.page != nil {
+			title = d.page.Artist.Name
+		}
+	case pagePlaylist:
+		if pl := a.playlists[a.route.id]; pl != nil {
+			title = pl.Name
+		}
+	}
+	if title == "" {
+		return nil
+	}
+	home := route{page: pageHome, src: a.route.src}
+	return []breadcrumbItem{{title: T("Music Library"), target: &home}, {title: title}}
+}
+
+func (a *app) breadcrumb(c *ui.Context) {
+	items := a.breadcrumbItems()
+	if len(items) == 0 {
+		return
+	}
+	ui.Row(c).Grow(1).Shrink(1).MinWidth(0).Margin(12, 0, 0, 0).AlignItems(ui.Center).Children(func() {
+		for i, item := range items {
+			if i > 0 {
+				ui.Text(c, "/").FontSize(12).TextColor(a.pal.faint)
+			}
+			if item.target == nil {
+				ui.Text(c, item.title).FontSize(12.5).FontWeight(600).TextColor(a.pal.text).SingleLine().MaxWidth(280)
+				continue
+			}
+			link := ui.Link(c.Key(i), item.title, "").Label(T("Back to Music Library")).FontSize(12.5).TextColor(a.pal.muted).SingleLine().MaxWidth(180)
+			if link.Hovered() {
+				link.TextColor(a.pal.accent)
+			}
+			link.OnClick(func() { a.openPage(*item.target) })
+		}
+	})
+}
+
 // pageTop is the strip over the top of a page, frosting what scrolls under
 // it as macOS 26's hard scroll edge does: it drags the window, and holds
 // the back button once there is a page to go back to.
@@ -450,18 +518,21 @@ func (a *app) pageTop(c *ui.Context) {
 		Material(glass.ScrollEdge{Hard: true, Background: a.pal.bg})
 	// The pointer over it brings the edge up too, as AppKit's does.
 	edge.Opacity(edgeShown(edge, a.underTop || edge.Hovered()))
-	if len(a.history) > 0 || len(a.forward) > 0 {
-		ui.Row(c).Absolute().Top(0).Left(20).Height(topBar(c)).AlignItems(ui.Center).Children(func() {
-			back := iconButton(c.Key("back"), iconBack, 18, a.pal.muted, T("Back")).Disabled(len(a.history) == 0)
-			if len(a.history) == 0 {
-				back.Opacity(0.35)
+	if len(a.history) > 0 || len(a.forward) > 0 || len(a.breadcrumbItems()) > 0 {
+		ui.Row(c).Absolute().Top(0).Left(20).Right(120).Height(topBar(c)).AlignItems(ui.Center).Children(func() {
+			if len(a.history) > 0 || len(a.forward) > 0 {
+				back := iconButton(c.Key("back"), iconBack, 18, a.pal.muted, T("Back")).Disabled(len(a.history) == 0)
+				if len(a.history) == 0 {
+					back.Opacity(0.35)
+				}
+				if back.Clicked() {
+					a.back()
+				}
+				if len(a.forward) > 0 && iconButton(c.Key("forward"), iconForward, 18, a.pal.muted, T("Forward")).Clicked() {
+					a.goForward()
+				}
 			}
-			if back.Clicked() {
-				a.back()
-			}
-			if len(a.forward) > 0 && iconButton(c.Key("forward"), iconForward, 18, a.pal.muted, T("Forward")).Clicked() {
-				a.goForward()
-			}
+			a.breadcrumb(c)
 		})
 	}
 }
@@ -697,7 +768,7 @@ var builtinPages = map[string]struct {
 	"savedAlbums": {pageSavedAlbums, "savedAlbums", "Saved Albums", func() *ui.SVG { return iconAlbum }},
 	"stations":    {pageStations, "stations", "Radio", func() *ui.SVG { return iconRadio }},
 	"shows":       {pageShows, "shows", "Podcasts", func() *ui.SVG { return iconPodcast }},
-	"vault":       {pageVault, "", "Vault", func() *ui.SVG { return iconDatabase }},
+	"vault":       {pageVault, "", "Music Library", func() *ui.SVG { return iconDatabase }},
 }
 
 // sidebarItems is what the source's Navigation says the sidebar has, or else an
@@ -735,7 +806,7 @@ func (a *app) sidebarItems() []sidebarItem {
 		hasVault = hasVault || n.Builtin == "vault"
 	}
 	if !hasVault {
-		items = append(items, sidebarItem{iconDatabase, T("Vault"), route{page: pageVault}})
+		items = append(items, sidebarItem{iconDatabase, T("Music Library"), route{page: pageVault}})
 	}
 	return items
 }

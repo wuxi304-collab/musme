@@ -58,16 +58,16 @@ func TestSignalMeasuredPlayback(t *testing.T) {
 	st := &music.Stream{Type: "flac", Quality: "lossless", BitRate: 1411}
 	rows := signalFields(m, st, "fake", false)
 	want := map[string]string{
-		"Status":           T("Playing"),
-		"Track":            "Northern Lights",
-		"Source":           "fake",
-		"Source container": "FLAC",
-		"Declared quality": T("Lossless"),
-		"Declared bitrate": "1411 kb/s",
-		"Decoded PCM":      Tf("%d channels", 2),
+		"Status":            T("Playing"),
+		"Track":             "Northern Lights",
+		"Source":            "fake",
+		"Source container":  "FLAC",
+		"Declared quality":  T("Lossless"),
+		"Declared bitrate":  "1411 kb/s",
+		"Decoded PCM":       Tf("%d channels", 2),
 		"Negotiated format": "44.1 kHz",
-		"Device":           "Speakers",
-		"Output error":     T("None"),
+		"Device":            "Speakers",
+		"Output error":      T("None"),
 	}
 	for name, value := range want {
 		if got := signalValue(rows, name); got != value {
@@ -115,8 +115,8 @@ func TestQualityBadgeFitsNarrowWindows(t *testing.T) {
 		a.pl.Cue([]music.Track{song("7", "Narrow Player")})
 		tt := ui.NewTester(a.view, 880, 700)
 		tt.Frame()
-		d5Geometry(t, tt, 880, 700, "Open Signal")
-		if err := tt.Click("Open Signal"); err != nil {
+		d5Geometry(t, tt, 880, 700, "Show Playback Details")
+		if err := tt.Click("Show Playback Details"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
@@ -134,7 +134,7 @@ func TestSignalPopoversAreExclusive(t *testing.T) {
 	a.volume = 0.63
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	badge, ok := tt.AccessByRole(ui.RoleButton, "Open Signal")
+	badge, ok := tt.AccessByRole(ui.RoleButton, "Show Playback Details")
 	if !ok || badge.Description != T("Unknown") {
 		t.Fatalf("player quality badge=%+v, present=%v", badge, ok)
 	}
@@ -151,7 +151,7 @@ func TestSignalPopoversAreExclusive(t *testing.T) {
 			t.Errorf("Signal field %q is not visible: %v, present=%v", label, r, ok)
 		}
 	}
-	if err := tt.Click("Open Signal"); err != nil {
+	if err := tt.Click("Show Playback Details"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -165,7 +165,7 @@ func TestSignalPopoversAreExclusive(t *testing.T) {
 	if a.homeSignalOpen || a.signalOpen || !a.volumeOpen || a.volume != 0.63 {
 		t.Fatalf("home=%v player=%v volume=%v level=%v", a.homeSignalOpen, a.signalOpen, a.volumeOpen, a.volume)
 	}
-	if err := tt.Click("Open Signal"); err != nil {
+	if err := tt.Click("Show Playback Details"); err != nil {
 		t.Fatal(err)
 	}
 	settled(tt)
@@ -179,7 +179,7 @@ func TestSignalPopoversAreExclusive(t *testing.T) {
 	if a.signalOpen || a.homeSignalOpen || a.settingsPage != "playback" {
 		t.Fatalf("output route: home=%v player=%v settings=%q", a.homeSignalOpen, a.signalOpen, a.settingsPage)
 	}
-	if err := tt.Click("Open Signal"); err != nil {
+	if err := tt.Click("Show Playback Details"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
