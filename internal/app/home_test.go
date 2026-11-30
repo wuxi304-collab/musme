@@ -27,51 +27,37 @@ func localApp(t *testing.T) *app {
 	return a
 }
 
-// Home keeps Signal details and lyric capabilities in separate readable rows.
-func TestHomeShortcutCardsStackTheirContent(t *testing.T) {
+// Home opens playback details and lyrics without showing engineering diagnostics.
+func TestHomeShortcutActionsOpenTheirSurfaces(t *testing.T) {
 	a := localApp(t)
 	tr := song("1", "Album Track")
 	tr.Source = local.ID
 	a.library.home = &music.Browse{Sections: []music.Section{{Title: T("Recently Added"), Tracks: []music.Track{tr}}}}
 	a.pl.Cue([]music.Track{tr})
-	a.pl.SetStream(&music.Stream{Type: "flac", Quality: "lossless"})
 	tt := ui.NewTester(a.view, 1440, 900)
 	settled(tt)
-	title, ok := tt.Find("Signal Path")
-	if !ok {
-		t.Fatal("Signal Path is missing")
+	for _, label := range []string{"Signal Path", "Lyrics Lab", "TTML", "Library Insights", "Library Audit Details"} {
+		if tt.HasText(label) {
+			t.Fatalf("technical Home label %q is visible", label)
+		}
 	}
-	lastX := title.X - 1
-	for i, label := range []string{"Source", "Container", "Sample rate", "Bit depth"} {
-		r, ok := tt.Find(label)
-		if !ok {
-			t.Fatalf("%s is missing", label)
-		}
-		if r.Y <= title.Y+title.H || r.W < 20 {
-			t.Fatalf("%s was laid out beside the Signal heading or collapsed: %+v", label, r)
-		}
-		if i > 0 && r.X <= lastX {
-			t.Fatalf("%s did not advance to its own column: %+v", label, r)
-		}
-		lastX = r.X
+	if err := tt.Click("Playback Details"); err != nil {
+		t.Fatal(err)
 	}
-	lyricsTitle, ok := tt.Find("Lyrics Lab")
-	if !ok {
-		t.Fatal("Lyrics Lab is missing")
+	tt.Frame()
+	if !a.homeSignalOpen {
+		t.Fatal("Playback Details did not open")
 	}
-	lastX = lyricsTitle.X - 1
-	for i, label := range []string{"TTML", "Word by word", "Bilingual"} {
-		r, ok := tt.Find(label)
-		if !ok {
-			t.Fatalf("%s is missing", label)
-		}
-		if r.Y <= lyricsTitle.Y+lyricsTitle.H || r.W < 20 {
-			t.Fatalf("%s was laid out beside the Lyrics heading or collapsed: %+v", label, r)
-		}
-		if i > 0 && r.X <= lastX {
-			t.Fatalf("%s did not advance to its own chip: %+v", label, r)
-		}
-		lastX = r.X
+	if err := tt.Click("Close"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("Lyrics"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.nowPlaying || a.npPane != a.lyricsPaneChosen() {
+		t.Fatal("Lyrics did not open the current track's lyrics")
 	}
 }
 
@@ -600,6 +586,10 @@ func TestHomeInsightOpensVaultFilter(t *testing.T) {
 	a.vault.query, a.vault.availability, a.vault.selected = "stale", "missing", "stale"
 	tt := ui.NewTester(a.view, 1200, 900)
 	tt.Frame()
+	if err := tt.Click("View details"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if err := tt.Click("Missing Covers: open matching tracks"); err != nil {
 		t.Fatal(err)
 	}
@@ -617,7 +607,7 @@ func TestHomeInsightOpensVaultFilter(t *testing.T) {
 	}
 }
 
-// Home insight stays usable before the first Vault audit and opens the total filter.
+// Home insight stays usable before the first Vault audit and says so plainly.
 func TestHomeInsightBeforeAudit(t *testing.T) {
 	a := localApp(t)
 	defer a.cancelVault()
@@ -626,16 +616,18 @@ func TestHomeInsightBeforeAudit(t *testing.T) {
 	a.pl.Cue([]music.Track{tr})
 	tt := ui.NewTester(a.view, 1200, 900)
 	tt.Frame()
-	covers, ok := tt.AccessByRole(ui.RoleButton, "Missing Covers: open matching tracks")
-	if !ok || !covers.Disabled || covers.Description == "" {
-		t.Fatal("unaudited metrics must explain that they are unavailable")
-	}
-	if err := tt.Click("Total Tracks: open matching tracks"); err != nil {
+	if err := tt.Click("View details"); err != nil {
 		t.Fatal(err)
 	}
-	want := route{page: pageVault, src: local.ID, id: string(local.VaultTotal)}
-	if a.route != want || a.vault.filter != local.VaultTotal {
-		t.Fatalf("opened %+v with filter %q", a.route, a.vault.filter)
+	tt.Frame()
+	if !tt.HasText(T("Library details appear after the library is checked.")) {
+		t.Fatal("unaudited details do not explain that the library has not been checked")
+	}
+	if err := tt.Click("Open Music Library"); err != nil {
+		t.Fatal(err)
+	}
+	if a.route.page != pageVault {
+		t.Fatalf("opened %+v instead of the library", a.route)
 	}
 }
 
@@ -682,7 +674,7 @@ func TestHomeNarrowKeepsControlsReachable(t *testing.T) {
 	a.pl.SetLyrics(nil)
 	tt := ui.NewTester(a.view, 900, 700)
 	settled(tt)
-	for _, label := range []string{"Resume", "Signal", "Open Local Library", "Recently Played", "Recent", "Open Signal", "Lyrics", "Queue", "Volume", "Progress"} {
+	for _, label := range []string{"Resume", "Playback Details", "Open Local Library", "Recently Played", "Recent", "Open Signal", "Lyrics", "Queue", "Volume", "Progress"} {
 		r, ok := tt.Find(label)
 		if !ok {
 			t.Errorf("missing %q: %q", label, tt.Texts())
@@ -692,12 +684,12 @@ func TestHomeNarrowKeepsControlsReachable(t *testing.T) {
 			t.Errorf("%s is outside the compact window: %v", label, r)
 		}
 	}
-	if err := tt.Click("Signal"); err != nil {
+	if err := tt.Click("Playback Details"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if !a.homeSignalOpen {
-		t.Fatal("Home Signal did not open at compact width")
+		t.Fatal("Playback Details did not open at compact width")
 	}
 	if r, ok := tt.Find("Format"); !ok || r.H <= 0 || r.X+r.W > 900.5 || r.Y+r.H > 700.5 {
 		t.Fatalf("compact Signal fields are not visible: %v, present=%v", r, ok)
@@ -718,6 +710,6 @@ func TestHomeNarrowKeepsControlsReachable(t *testing.T) {
 	}
 	tt.Frame()
 	if a.homeSignalOpen {
-		t.Fatal("Home Signal did not close")
+		t.Fatal("Playback Details did not close")
 	}
 }

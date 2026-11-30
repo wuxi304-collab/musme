@@ -49,7 +49,7 @@ A menu entry, card or switch never makes a row IMPLEMENTED.
 | Rediscover | IMPLEMENTED | library tracks absent from `Recent`, oldest first; same test |
 | Listening Journal entry | NOT_IMPLEMENTED | no play timestamps; not faked from `Recent` order |
 | Adaptive column layout / max width | IMPLEMENTED | Home content capped by `contentWidth` and centred |
-| Technical metrics out of the visual centre | PARTIAL | cards cut to 100 px but still a right rail; not moved below the shelves |
+| Technical metrics out of the visual centre | VERIFIED | Home uses direct Playback Details and Lyrics actions; engineering cards removed; `TestHomeShortcutActionsOpenTheirSurfaces` |
 | Duplicate welcome copy removed | IMPLEMENTED | one time-of-day greeting plus the real library line |
 | All source sections rendered | IMPLEMENTED | generic track/album/playlist shelves; no hard-coded album-only path |
 
@@ -155,8 +155,9 @@ A menu entry, card or switch never makes a row IMPLEMENTED.
 
 | Capability | Status | Evidence / gap |
 |---|---|---|
-| Rule-based playlists | NOT_IMPLEMENTED | no engine |
-| Explainable rules | NOT_IMPLEMENTED | — |
+| Home rule-based mixes | IMPLEMENTED | `local.Home` builds Daily Mix, Artist Spotlight, Hi-Fi Collection and Rediscover from indexed facts |
+| Dedicated discovery playlist engine | NOT_IMPLEMENTED | Home mixes exist; saved discovery rules, Night/Cantonese/film-score collections and personalisation do not |
+| Explainable Home mix rules | IMPLEMENTED | Daily Mix names recent artists; Hi-Fi requires FLAC/WAV; Rediscover excludes recent tracks |
 | BPM / key / mood | NOT_IMPLEMENTED | no such tags or analysis; must not be invented |
 | Listening journal | NOT_IMPLEMENTED | no play timestamps or event log |
 | Valid-play threshold | NOT_IMPLEMENTED | — |

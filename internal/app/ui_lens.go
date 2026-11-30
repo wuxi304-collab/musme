@@ -170,7 +170,7 @@ func (a *app) lensCommands(query string) []lensItem {
 			a.searchFor(route{page: pageSearch, src: a.id, query: q, kind: music.SearchTracks})
 		})
 	}
-	add("vault", T("Open Vault"), T("Read-only library workspace"), T("Navigation"), func() {
+	add("vault", T("Open Music Library"), T("Browse your songs, lyrics and covers"), T("Navigation"), func() {
 		a.open(route{page: pageVault})
 	})
 	if a.pl.Current() != nil {
@@ -186,7 +186,7 @@ func (a *app) lensCommands(query string) []lensItem {
 	}
 	for _, section := range []struct{ id, title string }{
 		{"general", T("General")}, {"playback", T("Playback")}, {"cache", T("Cache")},
-		{"experiments", T("musme Lab")}, {"library", T("Library Audit")},
+		{"experiments", T("musme Lab")}, {"library", T("Music Library")},
 	} {
 		id, title := section.id, section.title
 		add("settings:"+id, title, T("Settings"), T("Settings"), func() {

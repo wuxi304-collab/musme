@@ -196,96 +196,29 @@ func (a *app) continueListening(c *ui.Context) {
 
 func (a *app) homeShortcuts(c *ui.Context) {
 	p := a.pal
-	ui.Column(c).Shrink(0).Gap(12).Children(func() {
-		signal := ui.ButtonBase(c.Key("signal")).Column().Width(292).Shrink(0).Height(100).Padding(12).Gap(8).Radius(16).Border(1, p.hairline).
-			Background(p.surface).Label(T("Signal")).AlignItems(ui.Stretch).Justify(ui.Start)
+	ui.Row(c).Shrink(0).Gap(10).Children(func() {
+		signal := ui.ButtonBase(c.Key("signal")).Grow(1).Basis(0).MinWidth(0).Height(40).PaddingX(14).Gap(8).Radius(10).Border(1, p.hairline).
+			Background(p.surface).Label(T("Playback Details")).AlignItems(ui.Center).Justify(ui.Center)
 		if signal.Hovered() {
 			signal.Background(p.hover)
 		}
 		signal.Children(func() {
-			metrics := a.pl.Metrics()
-			source, remote := a.library.name(), false
-			if tr := a.pl.Current(); tr != nil {
-				lib := a.trackLib(tr)
-				source, remote = lib.name(), lib.src.Info().Playback == music.PlaybackRemote
-			}
-			rows := signalFields(metrics, a.pl.Stream(), source, remote)
-			status := findSignalField(rows, T("Status")).value
-			statusColor := p.muted
-			if metrics.Playing {
-				statusColor = p.success
-			} else if metrics.Loading {
-				statusColor = p.accent
-			}
-			signal.Description(status)
-			ui.Row(c).Gap(9).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Size(26, 26).Radius(8).Background(p.hover).Center().Children(func() {
-					ui.Icon(c, iconSignal).Size(15, 15).TextColor(p.accent)
-				})
-				ui.Text(c, T("Signal Path")).FontSize(14).FontWeight(700).Width(96).Shrink(0).SingleLine()
-				ui.Text(c, status).FontSize(10).FontWeight(700).TextColor(statusColor).Width(52).Shrink(0).SingleLine()
-			})
-			rate, depth := T("Unknown"), T("Unknown")
-			if metrics.SampleRate > 0 {
-				rate = signalRate(metrics.SampleRate)
-			}
-			if metrics.DeviceFormat.Bits > 0 {
-				depth = fmt.Sprintf("%d-bit", metrics.DeviceFormat.Bits)
-			}
-			summary := []signalField{
-				{name: T("Source"), value: source},
-				{name: T("Container"), value: findSignalField(rows, T("Source container")).value},
-				{name: T("Sample rate"), value: rate},
-				{name: T("Bit depth"), value: depth},
-			}
-			ui.Row(c).Gap(8).Children(func() {
-				for _, row := range summary {
-					ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(3).Children(func() {
-						ui.Text(c, row.name).FontSize(9.5).TextColor(p.muted).SingleLine()
-						ui.Text(c, row.value).FontSize(10.5).FontWeight(600).SingleLine()
-					})
-				}
-			})
+			ui.Icon(c, iconSignal).Size(16, 16).TextColor(p.accent)
+			ui.Text(c, T("Playback Details")).FontSize(12.5).FontWeight(600).SingleLine()
 		})
 		if signal.Clicked() {
 			a.signalOpen, a.volumeOpen = false, false
 			a.homeSignalOpen = !a.homeSignalOpen
 		}
 		a.signalPopover(c, signal, &a.homeSignalOpen)
-
-		lyrics := ui.ButtonBase(c.Key("lyrics")).Column().Width(292).Shrink(0).Height(100).Padding(12).Gap(8).Radius(16).Border(1, p.hairline).
-			Background(p.surface).Label(T("Lyrics")).AlignItems(ui.Stretch).Justify(ui.Start)
+		lyrics := ui.ButtonBase(c.Key("lyrics")).Grow(1).Basis(0).MinWidth(0).Height(40).PaddingX(14).Gap(8).Radius(10).Border(1, p.hairline).
+			Background(p.surface).Label(T("Lyrics")).AlignItems(ui.Center).Justify(ui.Center)
 		if lyrics.Hovered() {
 			lyrics.Background(p.hover)
 		}
 		lyrics.Children(func() {
-			ui.Row(c).Gap(9).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Size(26, 26).Radius(8).Background(p.hover).Center().Children(func() {
-					ui.Icon(c, iconLyrics).Size(15, 15).TextColor(p.accent)
-				})
-				ui.Text(c, T("Lyrics Lab")).FontSize(14).FontWeight(700).Width(96).Shrink(0).SingleLine()
-				ui.Text(c, T("Preview")).FontSize(10).FontWeight(700).TextColor(p.accent).Width(44).Shrink(0).SingleLine()
-			})
-			lines, loaded := a.pl.Lyrics()
-			status := T("Not checked")
-			if loaded {
-				status = i18n.Songs(len(lines))
-			}
-			ui.Text(c, status).FontSize(10.5).TextColor(p.muted)
-			ui.Row(c).Gap(6).Children(func() {
-				for _, chip := range []struct {
-					label string
-					width float32
-				}{
-					{"TTML", 58},
-					{T("Word by word"), 96},
-					{T("Bilingual"), 68},
-				} {
-					ui.Box(c).Width(chip.width).Shrink(0).Padding(3, 7).Radius(999).Background(p.hover).Center().Children(func() {
-						ui.Text(c, chip.label).FontSize(9.5).FontWeight(600).TextColor(p.muted).SingleLine()
-					})
-				}
-			})
+			ui.Icon(c, iconLyrics).Size(16, 16).TextColor(p.accent)
+			ui.Text(c, T("Lyrics")).FontSize(12.5).FontWeight(600).SingleLine()
 		})
 		if lyrics.Clicked() && a.pl.Current() != nil {
 			a.nowPlaying, a.npPane = true, a.lyricsPaneChosen()
@@ -301,25 +234,25 @@ func (a *app) localLibraryStrip(c *ui.Context) {
 	label, detail := T("Not scanned"), T("No music folders yet")
 	if len(a.local.Folders()) > 0 {
 		detail = i18n.Songs(a.local.TrackCount())
-		label = T("Local Library")
+		label = T("Your Music")
 	}
 	if a.local.Scanning() {
 		label = T("Scanning…")
 		detail = Tf("%d songs found so far", a.local.TrackCount())
 	}
 	ui.Column(c.Key("local-library-insights")).Gap(10).Children(func() {
-		bar := ui.Row(c.Key("local-library-header")).MinHeight(88).Padding(14, 16).Gap(18).Radius(16).
+		bar := ui.Row(c.Key("local-library-header")).MinHeight(64).Padding(12, 16).Gap(18).Radius(14).
 			Background(p.surface).Border(1, p.hairline).AlignItems(ui.Center)
 		bar.Children(func() {
 			b := ui.ButtonBase(c.Key("local-library")).Grow(1).Basis(0).MinWidth(0).Gap(12).Radius(10).
 				AlignItems(ui.Center).Label(T("Open Local Library"))
 			b.Children(func() {
-				ui.Box(c).Size(40, 40).Radius(12).Background(p.hover).Center().Children(func() {
-					ui.Icon(c, iconDatabase).Size(21, 21).TextColor(p.accent)
+				ui.Box(c).Size(36, 36).Radius(10).Background(p.hover).Center().Children(func() {
+					ui.Icon(c, iconDatabase).Size(19, 19).TextColor(p.accent)
 				})
 				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(3).Children(func() {
-					ui.Text(c, T("Library Insights")).FontSize(14).FontWeight(700).SingleLine()
-					ui.Text(c, label+" · "+detail).FontSize(11).TextColor(p.muted).SingleLine()
+					ui.Text(c, label).FontSize(14).FontWeight(700).SingleLine()
+					ui.Text(c, detail).FontSize(11.5).TextColor(p.muted).SingleLine()
 				})
 			})
 			if b.Clicked() {
@@ -329,18 +262,12 @@ func (a *app) localLibraryStrip(c *ui.Context) {
 					a.addMusicFolder()
 				}
 			}
-			// The metrics need a row of their own; at a narrow width they
-			// crush the title to an ellipsis, so the bar keeps its name and
-			// the details entry instead.
-			if w, _ := c.Size(); w-navWidth(c) >= 900 {
-				a.homeInsightMetrics(c)
-			}
 			disclosureLabel := T("View details")
 			if a.homeInsightOpen {
 				disclosureLabel = T("Hide details")
 			}
 			more := ui.ButtonBase(c.Key("library-insight-toggle")).Padding(8, 10).Radius(8).Label(disclosureLabel)
-			more.Children(func() { ui.Text(c, disclosureLabel).FontSize(11).FontWeight(600).TextColor(p.accent) })
+			more.Children(func() { ui.Text(c, disclosureLabel).FontSize(11.5).FontWeight(600).TextColor(p.accent) })
 			if more.Clicked() {
 				a.homeInsightOpen = !a.homeInsightOpen
 			}
@@ -353,20 +280,22 @@ func (a *app) localLibraryStrip(c *ui.Context) {
 
 func (a *app) homeInsightDetails(c *ui.Context) {
 	p := a.pal
-	panel := ui.Column(c.Key("library-insight-details")).Role(ui.RoleRegion).Label(T("Library Audit Details")).
+	panel := ui.Column(c.Key("library-insight-details")).Role(ui.RoleRegion).Label(T("Library Details")).
 		Padding(14, 16).Gap(10).Radius(14).Background(p.surface).Border(1, p.hairline)
 	panel.Children(func() {
 		snapshot := a.vault.snapshot
 		if snapshot == nil {
-			ui.Text(c, T("Library details appear after a read-only audit.")).FontSize(12).TextColor(p.muted)
-			if ui.Button(c.Key("open-library-audit"), T("Open Vault")).Clicked() {
+			ui.Text(c, T("Library details appear after the library is checked.")).FontSize(12).TextColor(p.muted)
+			if ui.Button(c.Key("open-library-audit"), T("Open Music Library")).Clicked() {
 				a.open(route{page: pageVault})
 			}
 			return
 		}
+		if w, _ := c.Size(); w-navWidth(c) >= 700 {
+			a.homeInsightMetrics(c)
+		}
 		ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-			ui.Text(c, Tf("Audited %s", snapshot.AsOf.Format("2006-01-02 15:04"))).FontSize(11).TextColor(p.muted).Grow(1)
-			ui.Text(c, T("Read-only snapshot")).FontSize(10.5).FontWeight(600).TextColor(p.accent)
+			ui.Text(c, Tf("Checked %s", snapshot.AsOf.Format("2006-01-02 15:04"))).FontSize(11).TextColor(p.muted).Grow(1)
 		})
 		for _, metric := range []struct {
 			key   local.VaultMetricKey

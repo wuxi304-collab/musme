@@ -138,7 +138,7 @@ func TestSignalPopoversAreExclusive(t *testing.T) {
 	if !ok || badge.Description != T("Unknown") {
 		t.Fatalf("player quality badge=%+v, present=%v", badge, ok)
 	}
-	if err := tt.Click("Signal"); err != nil {
+	if err := tt.Click("Playback Details"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
