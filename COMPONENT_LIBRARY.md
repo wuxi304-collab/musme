@@ -15,7 +15,7 @@
 | 5 | ArtistCard | `ui_search.go` `artistCard` | IMPLEMENTED | cover, name, open page; hover and focus native |
 | 6 | TrackRow | `ui_pages.go` `trackRow` | IMPLEMENTED | current, hover, selected (accent tint), unavailable, like, context menu, album link |
 | 7 | PlaylistTile | `ui_pages.go` `playlistCard` | IMPLEMENTED | uses shared cover card; play affordance; owner and count |
-| 8 | PlayerDock | `ui_player.go` `playerBar` | IMPLEMENTED | cover, title, artist, like, transport, seek, quality, lyrics, queue, volume; compact window reserves control widths |
+| 8 | PlayerDock | `ui_player.go` `playerBar` | IMPLEMENTED | cover, title, artist, like, transport, seek, Signal, lyrics, queue, volume; every control keeps its 40 DIP target at 880 px, the Signal entry is icon-only until a quality is measured, and an empty queue disables previous/play/next |
 | 9 | WaveSeekBar | `ui_player.go` `scrubber` | PARTIAL | real drag preview/commit, keyboard, live FFT smoke; **no stored waveform**, so the plain bar is the honest fallback |
 | 10 | TransportButton | `ui_player.go` `transport` | IMPLEMENTED | shuffle/prev/play/next/repeat; play icon crossfade; 40 px targets |
 | 11 | QueueDrawer | `ui_queue.go` `queueDrawerView` | IMPLEMENTED | modal, per-build keys, stable focus, real jump/next/remove/move/clear, current-row protection |

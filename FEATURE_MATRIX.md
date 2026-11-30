@@ -70,6 +70,10 @@ A menu entry, card or switch never makes a row IMPLEMENTED.
 | Always-on-top | PARTIAL | platform window option exists; not exposed as a tested setting in 2.0 |
 | Global shortcuts | IMPLEMENTED | space, back/forward, ⌘/Ctrl+F, ⌘/Ctrl+K, media keys |
 | Full-screen stage from cover | IMPLEMENTED | `nowPlayingLayer` with morph and reduced-motion fallback |
+| Dock crowding at narrow widths | IMPLEMENTED | every required control keeps its 40 DIP target at 880 px, with the progress bar clear of the right group; `TestPlayerBarControlsStayHitSized` |
+| Unmeasured quality in the dock | IMPLEMENTED | icon-only Signal entry until a stream reports a real quality; a bordered label only for a measurement |
+| Transport with an empty queue | IMPLEMENTED | previous, play and next show disabled instead of ignoring clicks |
+| Bar height | IMPLEMENTED | `playerBarHeight` now reads the `playerBarH` token |
 
 ## P4 — Enrichment
 

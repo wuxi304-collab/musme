@@ -85,13 +85,20 @@ The other files and hashes are in `build/musme-2.0-dev/SHA256SUMS`.
 - Rediscover lists library tracks absent from `Recent`, oldest first, and appears only after a real play.
 - Home content is capped at 1400 px and centred; Signal/Lyrics cards are cut to 100 px but remain a right rail.
 
+**PlayerDock cleanup (P3)**
+
+- Every required bar control keeps a 40 DIP hit target at 880 px logical width; a regression test measures it.
+- The quality badge is one quiet Signal icon until a stream reports a real quality, instead of an outlined "Unknown" chip.
+- An empty queue disables previous, play and next rather than leaving controls that ignore a click.
+- The bar height reads the layout token; the title keeps more room at narrow widths.
+- Frame test cropped the bar from the fixed wide sidebar, hiding the cover at 880 px; it now uses the actual navigation width.
+
 ## 4. Not accepted
 
 This build does **not** satisfy the full 2.0 release gate. Not implemented or not verified:
 
 - the Listening Journal, which needs play timestamps rather than an invented history;
 - moving the Signal/Lyrics cards fully out of the top rail;
-- the PlayerDock cleanup;
 - the Cinema artist rotation and Minimal mode;
 - Album Adaptive theme;
 - professional audio (exclusive mode, gapless, PEQ, CUE);

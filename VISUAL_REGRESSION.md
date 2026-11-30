@@ -87,3 +87,11 @@ Home was rendered through `ui.NewTester` with `MM_FRAMES` and inspected at 1440Ã
 The inspection found one real narrow-window defect: the four Library Insights metrics crushed the title to an ellipsis. The metrics now hide below 900 px of content width, and the re-rendered 900Ã—700 frame shows the title and detail entry again.
 
 These are tester-rendered frames, not screenshots of a native window. **No DPI matrix, no full surface matrix, no lossless-library Home, and no human listening session was performed.** The new shelves are structurally tested but only the populated Recent/Playlist Home was visually reviewed.
+
+## 7. Phase 3 status
+
+The player bar was rendered through `ui.NewTester` with `MM_FRAMES` at 880, 1000 and 1180 logical px:
+
+- `build/phase3-frames/bar-widths.png`
+
+It shows the cover, title, like, transport, progress, Signal entry, lyrics, queue and volume at every width, with the unmeasured quality reduced to one icon. The bar crop in the frame test used the wide sidebar width even when the window takes the compact navigation, so the 880 px row lost its cover; it now crops from the actual navigation width. These are tester-rendered frames, not native-window screenshots, and the light theme only was reviewed.

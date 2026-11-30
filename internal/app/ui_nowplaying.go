@@ -379,7 +379,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *music.Track, art *artwork, accen
 				a.npRise(ui.Row(c).Height(16).AlignItems(ui.Center), 2).Children(func() {
 					ui.Text(c, clock(pl.Position())).FontSize(11).FontFeatures("tnum").TextColor(white.Alpha(0.5))
 					ui.Spacer(c)
-					a.qualityBadge(c, pl.Stream())
+					a.qualityBadge(c, pl.Stream(), ui.Hex("#f5d58a"))
 					ui.Spacer(c)
 					status := "-" + clock(pl.Duration()-pl.Position())
 					if pl.Loading() {
@@ -545,14 +545,33 @@ func (a *app) radioChip(c *ui.Context, name string) {
 	}
 }
 
-// qualityBadge opens the measured playback details without inferring quality from a container.
-func (a *app) qualityBadge(c *ui.Context, st *music.Stream) {
+// qualityBadge opens the measured playback details without inferring quality
+// from a container. With nothing measured it is only the Signal icon: an
+// "Unknown" chip was as loud as a real measurement and drew the eye more than
+// the music did, so the words wait until there is something to say.
+func (a *app) qualityBadge(c *ui.Context, st *music.Stream, color ui.Color) {
 	label := qualityLabel(st)
-	b := ui.ButtonBase(c.Key("quality")).Padding(1, 6).Radius(4).Border(1, ui.Hex("#f5d58a").Alpha(0.55)).
-		Label(T("Open Signal")).Tooltip(T("Open Signal"))
-	b.Children(func() {
-		ui.Text(c, label).FontSize(9.5).FontWeight(800).LetterSpacing(0.6).TextColor(ui.Hex("#f5d58a"))
-	})
+	known := st != nil && label != T("Unknown")
+	b := ui.ButtonBase(c.Key("quality")).MinWidth(40).MinHeight(40).Radius(4).
+		Label(T("Open Signal")).Description(label).Tooltip(T("Open Signal"))
+	bg := ui.Transparent
+	if b.Hovered() {
+		bg = color.Alpha(0.08)
+	}
+	b.Background(b.AnimateColor("bg", bg, motionHover))
+	if known {
+		b.Padding(1, 6).Border(1, color.Alpha(0.55))
+		b.Children(func() {
+			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+				ui.Icon(c, iconQuality).Size(11, 11).TextColor(color)
+				ui.Text(c, label).FontSize(9.5).FontWeight(800).LetterSpacing(0.6).TextColor(color)
+			})
+		})
+	} else {
+		b.Children(func() {
+			ui.Icon(c, iconQuality).Size(15, 15).TextColor(color.Alpha(0.5))
+		})
+	}
 	if b.Clicked() {
 		a.homeSignalOpen, a.volumeOpen = false, false
 		a.signalOpen = !a.signalOpen

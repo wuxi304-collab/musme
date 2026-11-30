@@ -353,8 +353,10 @@ func (a *app) compactAccount(c *ui.Context) {
 	}
 }
 
-// playerBarHeight is the height of the player along the foot of the pages.
-const playerBarHeight = 92
+// playerBarHeight is the height of the player along the foot of the pages,
+// from the layout tokens so the bar and the pages that make room for it
+// cannot drift apart.
+const playerBarHeight = playerBarH
 
 // pageGap is the room between the bar over a page and its content.
 const pageGap = 12
