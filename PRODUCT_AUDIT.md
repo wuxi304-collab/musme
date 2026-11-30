@@ -128,3 +128,16 @@ The repository already contains strong evidence documents (`RELEASE_ACCEPTANCE.m
 ## 10. Rollback
 
 Every phase is a separate commit on `musme/2.0`. `git checkout <phase>^` restores the previous phase. The audited starting point is `b295dba` plus the pre-existing uncommitted changes, which are preserved rather than rewritten.
+
+## 11. Current-tree follow-up (2026-11-30)
+
+| Check | Result |
+|---|---|
+| New files while running | Recursive folder watches coalesce filesystem hints into one rescan. A native temporary-file probe changed Home from 307 → 308 → 307 without a manual rescan; the probe file and its ghost index record were removed afterward. |
+| Selected-state contrast | The light Copper accent measured 3.98:1 on the selected surface. A separate `onSelection` token now preserves the action accent while keeping selected text at or above 4.5:1 in light, dark and adaptive palettes. |
+| Idle repaint regressions | Home, catalog pages with breadcrumbs, Now Playing, retro players, suspension and the static Lab preview have deterministic requested-frame tests. Album Adaptive verifies that a track change settles without another repaint loop. These tests do not measure GPU frame cost. |
+| Automatic queue lifecycle | A track deleted before the refreshed snapshot no longer blocks automatic enrichment forever. `TestAutomaticEnrichmentPrunesOnlyTracksMissingAtRefreshStart` proves only IDs already pending when the refresh began are pruned; IDs discovered during the refresh remain queued. |
+| Customer-visible technical noise | Sign-in failures, lyric import/save/load/apply/export failures, saved draft paths, ordinary library-update status, lyric-tool explanations and caption-model descriptions now use customer language. Raw sign-in and lyric-workbench errors stay in logs; explicit quality, source and security details remain available. Three focused regression tests passed with `-count=5`. |
+| Verification after these changes | `go test ./internal/...`, `go tool mygo vet .` and `git diff --check` pass. The Windows/amd64 dev binary was rebuilt and restarted; native Music Library and expanded update options were inspected with the real 307-track library. Playback was left paused. |
+| Verification | `go test ./internal/...`, new targeted tests with `-count=5`, and `go tool mygo vet .` pass. The Windows/amd64 test binary was rebuilt and the native Home/Lab surfaces were reopened successfully. |
+| Remaining limits | Native `MYGO_FRAME_STATS` capture for the new surfaces, race testing (no cgo/gcc toolchain), candidate pickers, full-track waveform peaks, and the earlier unexplained one-time empty-window observation remain open. |

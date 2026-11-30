@@ -28,14 +28,14 @@ A menu entry, card or switch never makes a row IMPLEMENTED.
 | Capability | Status | Evidence / gap |
 |---|---|---|
 | Light / Dark / System themes | IMPLEMENTED | `settings.Appearance`, MyGo theme, `paletteFor` |
-| Album Adaptive theme | NOT_IMPLEMENTED | no palette derivation from the current cover in the shell |
+| Album Adaptive theme | VERIFIED | `themePalette` derives restrained shell surfaces from the current cached cover, preserves the Copper action accent, and `TestAlbumAdaptivePaletteKeepsActionAccentAndTextContrast` measures WCAG contrast on both base surfaces |
 | Reduced Motion | IMPLEMENTED | desktop preference + `motionSuspended` |
 | Performance Mode | PARTIAL | `LowPower` stops decorative work; no 2.0 frame-budget measurement |
-| Colour, spacing, radius, type, motion tokens | PARTIAL | `internal/app/tokens.go`; used by page headings and section titles, not yet by every component |
-| High contrast | IMPLEMENTED | `applyDesignTheme` strengthens border, muted text and focus |
+| Colour, spacing, radius, type, motion tokens | PARTIAL | `tokens.go` and semantic palette tokens are implemented and consumed by the shared cover shell and segmented control; remaining components still need adoption |
+| High contrast | VERIFIED | `applyDesignTheme` strengthens border, muted text and focus; `TestSelectedTextContrast` and adaptive-palette tests keep selected text at ≥ 4.5:1 without changing the Copper action accent |
 | Keyboard focus visibility | IMPLEMENTED | shared focus ring tokens; component-level tests exist |
-| 20 core components | PARTIAL | 16 implemented, 3 partial, 1 absent; see `COMPONENT_LIBRARY.md` |
-| Breadcrumb | NOT_IMPLEMENTED | back/forward exist, no hierarchy trail |
+| 20 core components | PARTIAL | 17 implemented, 3 partial; see `COMPONENT_LIBRARY.md` |
+| Breadcrumb | VERIFIED | album, artist and playlist trails derive from loaded metadata; `TestAlbumBreadcrumbReturnsToLibrary` exercises navigation |
 | One icon set | IMPLEMENTED | `icons.go` |
 
 ## P2 — Home
@@ -86,7 +86,11 @@ A menu entry, card or switch never makes a row IMPLEMENTED.
 | Wikimedia Commons artist images | IMPLEMENTED | `commons.go` |
 | Wikidata artist profile | IMPLEMENTED | `wikidata.go` |
 | Provider interface | IMPLEMENTED | typed results, provenance, match decision |
-| New-track discovery | IMPLEMENTED | scan `newTracks` → automatic pass |
+| New-track discovery | VERIFIED | recursive `WatchFolders` coalesces filesystem changes into one rescan; `TestWatchedFolderFindsNewTrack` proves an added file is indexed and reported without a manual rescan; native 2026-11-30 run changed Home from 307 → 308 → 307 when a temporary song was added and removed |
+| Automatic queue after deletion | VERIFIED | `TestAutomaticEnrichmentPrunesOnlyTracksMissingAtRefreshStart` removes a track deleted before the library refresh while retaining tracks discovered during that refresh |
+| Customer-safe ordinary errors | VERIFIED | `TestSignInFails`, `TestLyricWorkbenchImportFailureHidesFileDetails` and `TestLyricWorkbenchDraftMessagesHideStoragePaths` keep plugin exceptions, parser reasons and internal storage paths out of ordinary customer flows; raw errors remain in logs |
+| Ordinary library-update copy | IMPLEMENTED | library options say lyrics, covers, song details and saved information instead of providers, metadata, audit logs and enrichment caches; native library-options inspection completed 2026-11-30 |
+| Live folder lifecycle | VERIFIED | folder removal and source close stop their watches; `TestCloseStopsWatchedFolder`; native deletion restored the real library count without a manual rescan |
 | Missing lyrics fill | IMPLEMENTED | automatic + manual |
 | Missing cover fill | IMPLEMENTED | automatic + Vault action added in P0 |
 | Per-word lyric upgrade | PARTIAL | synced lyrics are used when offered; no explicit quality ladder |
@@ -174,7 +178,7 @@ A menu entry, card or switch never makes a row IMPLEMENTED.
 | Skeleton | IMPLEMENTED | `ui_skeleton.go` |
 | Toast | IMPLEMENTED | `c.Toast` |
 | Undo | PARTIAL | queue and draft undo paths exist; no general undo |
-| No idle frame loops | PARTIAL | `perf_test.go` covers existing views; 2.0 surfaces not measured |
+| No idle frame loops | VERIFIED | `perf_test.go` covers Home, catalog pages with breadcrumbs, Now Playing, retro players, suspension and the static Lab preview; `TestAlbumAdaptivePaletteSettlesAfterTrackChange` verifies the changed palette settles. These measure requested repaints, not GPU frame cost |
 
 ## P10 — Settings and lab
 
@@ -194,7 +198,7 @@ A menu entry, card or switch never makes a row IMPLEMENTED.
 |---|---|---|
 | Real screenshots for every surface | PARTIAL | D2–D5 exist; no 2.0 capture set |
 | 100/125/150/200% DPI matrix | PARTIAL | earlier 125% stage evidence; 2.0 not captured |
-| Light / dark / adaptive | PARTIAL | light/dark exist; adaptive absent |
+| Light / dark / adaptive | PARTIAL | light/dark natively verified; Album Adaptive implemented and contrast-tested, but the full 2.0 DPI capture set is still absent |
 | Behaviour tests for new work | VERIFIED | cover provenance and catalog gate tests added |
 | Start-up / memory / CPU comparison | PARTIAL | earlier baselines exist; 2.0 numbers not measured, so none are claimed |
 | Audible playback | BLOCKED | evidence gate: no listening session was performed in this environment |
