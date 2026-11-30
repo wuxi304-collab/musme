@@ -101,6 +101,11 @@ The other files and hashes are in `build/musme-2.0-dev/SHA256SUMS`.
 - The artist page shrinks its photo to 140 px below 900 px and drops the section title that repeated the chosen tab's word.
 - The tabs row is now the first thing above the list; the loading skeleton matches it.
 
+**Artist pages (P6 start)**
+
+- The artist page lists their collaborators from the real credits on their songs, once each; an entry links to the artist page when the source provides one.
+- Recording versions and album version comparison are still open.
+
 ## 4. Not accepted
 
 This build does **not** satisfy the full 2.0 release gate. Not implemented or not verified:
@@ -108,6 +113,7 @@ This build does **not** satisfy the full 2.0 release gate. Not implemented or no
 - the Listening Journal, which needs play timestamps rather than an invented history;
 - moving the Signal/Lyrics cards fully out of the top rail;
 - Artist + Lyrics in one Cinema composition;
+- recording version comparison on artist and album pages;
 - Album Adaptive theme;
 - professional audio (exclusive mode, gapless, PEQ, CUE);
 - discovery rules and the listening journal;

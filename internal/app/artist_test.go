@@ -61,6 +61,27 @@ func TestArtistNameOpensTheirPage(t *testing.T) {
 	}
 }
 
+// Collaborators are the other artists credited on an artist's songs, once
+// each and in order, without the artist themself. A later credit carrying an
+// ID upgrades the name-only entry from an earlier one.
+func TestArtistCollaborators(t *testing.T) {
+	ar := music.Artist{ID: "12", Name: "乙"}
+	tracks := []music.Track{
+		{Artists: []music.Artist{{ID: "12", Name: "乙"}, {ID: "13", Name: "丙"}}},
+		{Artists: []music.Artist{{ID: "12", Name: "乙"}, {ID: "13", Name: "丙"}, {ID: "14", Name: "丁"}}},
+		// The same names again, the source giving no IDs this time.
+		{Artists: []music.Artist{{Name: "乙"}, {Name: "丙"}}},
+	}
+	got := artistCollaborators(ar, tracks)
+	want := []music.Artist{{ID: "13", Name: "丙"}, {ID: "14", Name: "丁"}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("collaborators are %+v, want %+v", got, want)
+	}
+	if got := artistCollaborators(ar, nil); len(got) != 0 {
+		t.Fatalf("an artist without songs has collaborators %+v", got)
+	}
+}
+
 // An artist's Albums tab lists their albums, each opening its page, and is
 // still chosen on the way back.
 func TestArtistAlbums(t *testing.T) {

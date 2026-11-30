@@ -128,7 +128,7 @@ A menu entry, card or switch never makes a row IMPLEMENTED.
 | Photo gallery | IMPLEMENTED | gallery viewer |
 | Local songs / albums timeline | IMPLEMENTED | `ui_artist.go` |
 | Artist header at narrow widths | IMPLEMENTED | the photo is 140 px below 900 px, and the tabs replaced a section title that repeated the chosen tab's word |
-| Collaborations | NOT_IMPLEMENTED | no relation data |
+| Collaborations | IMPLEMENTED | `artistCollaborators`: the other artists credited on the artist's songs, once each, linked when the source has their page; `TestArtistCollaborators` |
 | Credits (writer/composer) | NOT_IMPLEMENTED | tags do not carry it into the model |
 | Recording versions | NOT_IMPLEMENTED | duplicate identity exists; no version comparison UI |
 | Album page, track list, quality | IMPLEMENTED | `ui_album.go` |

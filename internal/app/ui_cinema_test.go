@@ -259,7 +259,7 @@ func TestCinemaPortraitAndMinimalFrames(t *testing.T) {
 	a.nowPlaying = false
 	a.artists["artist"] = &artistData{page: &music.ArtistPage{
 		Artist: music.Artist{ID: "artist", Name: "林俊杰"},
-		Tracks: []music.Track{song("one", "那些你很冒险的梦"), song("two", "江南")},
+		Tracks: []music.Track{song("one", "那些你很冒险的梦", "林俊杰"), song("two", "江南", "林俊杰", "阿信")},
 		Albums: []music.Album{{ID: "album", Name: "因你而在"}},
 	}}
 	a.route = route{page: pageArtist, src: "fake", id: "artist"}

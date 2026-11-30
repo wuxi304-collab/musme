@@ -140,6 +140,38 @@ func (a *app) toggleFollow(lib *library, d *artistData) {
 	}()
 }
 
+// artistCollaborators returns the other artists credited on ar's songs, once
+// each and in order of appearance: the real credits, not a relation model.
+// The artist themself is skipped by ID, or by name when a credit has none,
+// and a later credit with an ID upgrades a name already listed without one
+// so the entry can link to its page.
+func artistCollaborators(ar music.Artist, tracks []music.Track) []music.Artist {
+	seen := make(map[string]int) // lowercased name, to its entry
+	var out []music.Artist
+	for _, tr := range tracks {
+		for _, other := range tr.Artists {
+			name := strings.TrimSpace(other.Name)
+			if name == "" {
+				continue
+			}
+			self := other.ID != "" && other.ID == ar.ID || name == ar.Name && (other.ID == "" || ar.ID == "")
+			if self {
+				continue
+			}
+			key := strings.ToLower(name)
+			if i, ok := seen[key]; ok {
+				if out[i].ID == "" && other.ID != "" {
+					out[i] = other
+				}
+				continue
+			}
+			seen[key] = len(out)
+			out = append(out, other)
+		}
+	}
+	return out
+}
+
 // artistPage shows who an artist is over their songs or their albums.
 func (a *app) artistPage(c *ui.Context) {
 	id := a.route.id
@@ -250,6 +282,23 @@ func (a *app) artistHeader(c *ui.Context, d *artistData) {
 					}
 				}
 			})
+			if collabs := artistCollaborators(*ar, songs); len(collabs) > 0 {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(4, 0, 0, 0).Children(func() {
+					ui.Text(c, T("Collaborations")).FontSize(12).TextColor(p.muted)
+					ui.RichText(c).FontSize(12.5).TextColor(p.text).Children(func() {
+						for i, other := range collabs {
+							if i > 0 {
+								ui.Text(c, ", ")
+							}
+							if other.ID != "" && lib.can("artist") {
+								a.link(c.Key("collab:"+other.ID), other.Name, p.text, p.accent, route{page: pageArtist, src: lib.id, id: other.ID})
+							} else {
+								ui.Text(c, other.Name)
+							}
+						}
+					})
+				})
+			}
 		})
 	})
 	// The tabs name the list already: a heading above them repeated the

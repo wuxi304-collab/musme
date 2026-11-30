@@ -104,4 +104,4 @@ Cinema and the artist page were rendered through `ui.NewTester` with `MM_FRAMES`
 - `build/phase5-frames/p5-minimal.png`: Minimal mode at 1200×800, cover, title, artist and the quiet progress line, no transport.
 - `build/phase5-frames/p5-artist-1200.png`, `p5-artist-760.png`: the artist page header and tab row at both widths, the photo at 140 px in the narrow one.
 
-The frames use fixture artists and photos, not a real library. The rotation was reviewed at two moments only, and the crossfade itself was not seen frame by frame. These are tester-rendered frames, not native-window screenshots; only the light theme of the artist page and the dark Cinema surface were reviewed.
+The artist frames also show the Collaborations line derived from the fixture's real credits. The frames use fixture artists and photos, not a real library. The rotation was reviewed at two moments only, and the crossfade itself was not seen frame by frame. These are tester-rendered frames, not native-window screenshots; only the light theme of the artist page and the dark Cinema surface were reviewed.
