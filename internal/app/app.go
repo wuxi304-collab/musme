@@ -383,18 +383,7 @@ func Run() error {
 		a.pl.Quality = func() string { return a.settings.Quality }
 		a.pl.Normalize = func() bool { return a.settings.Normalize }
 		a.pl.Cache = newSongCache(a.settings.CacheMB)
-		a.pl.Changed = func() {
-			a.keepSession()
-			a.syncCaptions()
-			if a.pl.Playing() || a.pl.Loading() {
-				a.cancelEnrichment(T("Paused for playback"))
-			} else {
-				a.applyCachedLyrics()
-				a.startEnrichmentMedia()
-				a.scheduleEnrichmentIdle(enrichmentIdleDelay)
-				a.resumeAutomaticEnrichment()
-			}
-		}
+		a.pl.Changed = a.playbackChanged
 		a.volume = a.settings.Volume
 		a.pl.SetVolume(a.volume)
 		a.win = mygo.NewWindow(mygo.WindowOptions{
@@ -526,4 +515,19 @@ func Run() error {
 		a.openLink(link)
 	})
 	return mygo.App.Run()
+}
+
+// playbackChanged keeps the session, captions and background work in step with
+// what the player does now. It is a method so a test can drive the same path.
+func (a *app) playbackChanged() {
+	a.keepSession()
+	a.syncCaptions()
+	if a.pl.Playing() || a.pl.Loading() {
+		a.cancelEnrichment(T("Paused for playback"))
+	} else {
+		a.applyCachedLyrics()
+		a.startEnrichmentMedia()
+		a.scheduleEnrichmentIdle(enrichmentIdleDelay)
+		a.resumeAutomaticEnrichment()
+	}
 }

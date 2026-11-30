@@ -575,13 +575,21 @@ func (a *app) startNewTrackEnrichment() {
 			needArtwork := err == nil && !track.Cover && enrich.ValidateRequest(enrich.ArtworkKind, req) == nil
 			var found, cached, failed bool
 			var decision enrich.Decision
+			// One song can be handled differently per field: its lyrics may be
+			// exact while its cover still needs a person, and both are reported.
+			var applied, reviewed bool
 			cached = true
 			if needLyrics {
 				var answer, answerCached bool
-				answer, answerCached, decision, err = callEnrichment(ctx, service, enrich.LyricsKind, req)
+				var answerDecision enrich.Decision
+				answer, answerCached, answerDecision, err = callEnrichment(ctx, service, enrich.LyricsKind, req)
 				found = found || answer
 				cached = cached && (!answer || answerCached)
 				failed = failed || err != nil
+				if answer && !answerCached {
+					applied = applied || answerDecision == enrich.AutoApply
+					reviewed = reviewed || answerDecision == enrich.Review
+				}
 			}
 			if needArtwork {
 				if enrichmentOnBattery() {
@@ -598,6 +606,10 @@ func (a *app) startNewTrackEnrichment() {
 				found = found || answer
 				cached = cached && (!answer || answerCached)
 				failed = failed || err != nil
+				if answer && !answerCached {
+					applied = applied || answerDecision == enrich.AutoApply
+					reviewed = reviewed || answerDecision == enrich.Review
+				}
 				if answerDecision == enrich.Review {
 					decision = enrich.Review
 				} else if decision != enrich.Review && answerDecision == enrich.AutoApply {
@@ -622,12 +634,16 @@ func (a *app) startNewTrackEnrichment() {
 					a.enrichment.skipped++
 				case cached:
 					a.enrichment.cached++
-				case decision == enrich.AutoApply:
-					a.enrichment.autoApplied++
-				case decision == enrich.Review:
-					a.enrichment.review++
 				default:
-					a.enrichment.skipped++
+					if applied {
+						a.enrichment.autoApplied++
+					}
+					if reviewed {
+						a.enrichment.review++
+					}
+					if !applied && !reviewed {
+						a.enrichment.skipped++
+					}
 				}
 			})
 		}
