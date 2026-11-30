@@ -19,7 +19,8 @@ A menu entry, card or switch never makes a row IMPLEMENTED.
 | Baseline test run | VERIFIED | `go test ./internal/...` run; i18n failure found and fixed |
 | Simplified Chinese catalog complete | VERIFIED | `internal/i18n` catalog test passes after adding 115 keys |
 | Cover failure provenance | VERIFIED | `CoverSource` recorded by scan, exposed by `VaultSnapshot`, test `TestCoverProvenance` |
-| Cover failure counts on the user's library | PARTIAL | Measurement now exists; the library is outside this workspace, so no count is claimed here |
+| Cover failure counts on the user's library | VERIFIED | 2026-11-30 isolated real scan: 307 tracks; 301 embedded, 6 none, 0 unreadable, 0 unrecorded; 835 source files unchanged |
+| Existing-index cover provenance backfill | VERIFIED | `TestCoverProvenanceBackfillsExistingIndex` re-reads blank provenance/format without changing track IDs |
 | Feature matrix | IMPLEMENTED | this file |
 
 ## P1 — Design system
