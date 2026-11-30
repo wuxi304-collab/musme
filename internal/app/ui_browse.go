@@ -270,7 +270,7 @@ func (a *app) cardRow(c *ui.Context, sec *music.Section, r browseRow, cols int, 
 func (a *app) browseCard(c *ui.Context, sec *music.Section, r browseRow, i int) {
 	switch r.kind {
 	case rowAlbums:
-		a.albumCard(c.Key(sec.Albums[i].ID), &sec.Albums[i])
+		a.albumCard(c.Key(albumIdentity{a.library.id, sec.Albums[i].ID}), &sec.Albums[i])
 	case rowArtists:
 		a.artistCard(c.Key(sec.Artists[i].ID), &sec.Artists[i])
 	case rowPlaylists:

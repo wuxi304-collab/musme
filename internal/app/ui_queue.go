@@ -43,7 +43,7 @@ func (a *app) queueDrawerView(c *ui.Context) {
 	for row, index := range order {
 		rows[row].index = -1
 		if index >= 0 && index < len(queue) {
-			rows[row] = drawerRow{index: index, track: queue[index], key: queueTrackKey(&queue[index])}
+			rows[row] = drawerRow{index: index, track: *a.displayTrack(&queue[index]), key: queueTrackKey(&queue[index])}
 		}
 	}
 	ui.DialogBase(c.Key("queue-drawer"), &a.queueOpen, func(backdrop, panel ui.Element) {

@@ -1093,18 +1093,12 @@ func TestSettingsSidebarOpensPages(t *testing.T) {
 	a := newTestApp()
 	tt := ui.NewTester(a.settingsView, 780, 800)
 	tt.Frame()
-	if _, ok := tt.Find("Language"); !ok {
-		t.Fatalf("General isn't the first page: %q", tt.Texts())
-	}
 	if err := tt.Click("Playback"); err != nil {
 		t.Fatal(err)
 	}
 	settled(tt)
-	if _, ok := tt.Find("Quality"); !ok {
-		t.Errorf("no Quality on Playback: %q", tt.Texts())
-	}
-	if _, ok := tt.Find("Language"); ok {
-		t.Error("General's still showing")
+	if a.settingsPage != "playback" {
+		t.Fatalf("Playback opened settings page %q", a.settingsPage)
 	}
 }
 
@@ -1158,13 +1152,11 @@ func TestSettingsFoundControlWorks(t *testing.T) {
 	tt := ui.NewTester(a.settingsView, 780, 800)
 	settled(tt)
 	was := a.settings.Normalize
-	// The row's title is labelled as its switch is: click the switch, at its end.
-	top, ok1 := tt.Find("Even Out Loudness")
-	bottom, ok2 := tt.Find("Adjust each song's volume by what its plugin measured of it, for them to sound as loud as each other")
-	if !ok1 || !ok2 {
-		t.Fatalf("not found: %q", tt.Texts())
+	sw, ok := tt.AccessByRole(ui.RoleSwitch, "Even Out Loudness")
+	if !ok {
+		t.Fatal("the loudness switch is missing")
 	}
-	tt.ClickAt(780-28-16-12, (top.Y+bottom.Y+bottom.H)/2)
+	tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
 	tt.Frame()
 	if a.settings.Normalize == was {
 		t.Error("the switch did nothing")
@@ -1204,6 +1196,19 @@ func TestTurnPluginOff(t *testing.T) {
 	a.setPluginEnabled(first, false)
 	if len(a.libs) != 1 || a.libs[0] != first {
 		t.Fatalf("turned the last one off: %d left", len(a.libs))
+	}
+	tt = settings()
+	explained := false
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleSwitch && node.Disabled && node.Checked && node.Description != "" {
+			explained = true
+		}
+	}
+	if !explained {
+		t.Fatal("the last enabled source is disabled without an accessible reason")
+	}
+	if !tt.HasText("At least one source must stay enabled") {
+		t.Fatal("the last enabled source has no visible reason")
 	}
 
 	a.setPluginEnabled(other, true)

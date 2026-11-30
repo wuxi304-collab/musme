@@ -124,7 +124,8 @@ func (a *app) undoLyricDraft() {
 	d.loadSelected()
 	d.preview, d.applied = false, wasApplied && len(d.edits) > 0
 	if wasApplied && d.track == a.currentLyricTrackKey() {
-		a.pl.SetLyrics(d.lines())
+		a.setListenerLyrics(d.lines(), a.pl.LyricsInfo())
+		a.reconcileListenerLyrics()
 	}
 }
 
@@ -133,14 +134,15 @@ func (a *app) applyLyricDraft() {
 	if len(d.edits) == 0 && !d.applied || d.track != a.currentLyricTrackKey() {
 		return
 	}
-	a.pl.SetLyrics(d.lines())
+	a.setListenerLyrics(d.lines(), a.pl.LyricsInfo())
 	d.preview, d.applied = false, len(d.edits) > 0
 }
 
 func (a *app) discardLyricDraft() {
 	d := &a.lyricDraft
 	if len(d.base) > 0 && d.track == a.currentLyricTrackKey() {
-		a.pl.SetLyrics(cloneLyricLines(d.base))
+		a.setListenerLyrics(cloneLyricLines(d.base), a.pl.LyricsInfo())
+		a.reconcileListenerLyrics()
 	}
 	d.edits, d.history = map[int]lyricLineEdit{}, nil
 	d.preview, d.applied = false, false
@@ -211,13 +213,14 @@ func (a *app) lyricToolsDialog(c *ui.Context) {
 						}
 					})
 				})
-				lines, _ := a.pl.Lyrics()
+				lines, loaded := a.pl.Lyrics()
 				hasTranslation := slices.ContainsFunc(lines, func(l lyrics.Line) bool { return l.Translation != "" })
 				ui.Column(c).Gap(8).Children(func() {
-					a.lyricToggle(c, hasTranslation)
-					a.lyricCaption(c, a.pl.LyricsInfo())
+					a.lyricToggle(c, hasTranslation, p.muted)
+					a.lyricCaption(c, a.pl.LyricsInfo(), loaded, len(lines) > 0, p.muted)
+					a.lyricDetails(c, a.pl.LyricsInfo(), p.text, p.muted, p.hover)
 				})
-				ui.Text(c, T("Draft edits stay in memory for this playback. No lyrics file or audio tag is written.")).FontSize(12).TextColor(p.muted).LineHeight(1.4)
+				ui.Text(c, T("Draft text stays in memory while the track plays. Applied edits block automatic replacement for this app session. No lyrics file or audio tag is written.")).FontSize(12).TextColor(p.muted).LineHeight(1.4)
 				if ui.Button(c.Key("open-lyric-draft"), T("Edit Current Line")).Clicked() {
 					a.lyricTools = false
 					a.openLyricDraft()
@@ -303,10 +306,13 @@ func (a *app) lyricDraftDialog(c *ui.Context) {
 			ui.Spacer(c)
 			apply := pillButton(c.Key("draft-apply"), nil, T("Apply to This Playback"), p.accent, p.onAccent)
 			if len(d.edits) == 0 && !d.applied {
-				apply.Disabled(true).Opacity(0.5)
+				apply.Disabled(true).Opacity(0.5).Description(T("Edit a line before applying"))
 			}
 			if apply.Clicked() {
 				a.applyLyricDraft()
+			}
+			if len(d.edits) == 0 && !d.applied {
+				ui.Text(c, T("Edit a line before applying")).FontSize(11).TextColor(p.muted)
 			}
 		})
 		if d.applied {

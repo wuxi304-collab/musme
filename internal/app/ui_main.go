@@ -243,6 +243,7 @@ func (a *app) sidebar(c *ui.Context) {
 			a.compactSidebar(c)
 			return
 		}
+		a.brand(c)
 		a.sourceSwitcher(c)
 		if a.can("search") {
 			a.searchField(c)
@@ -268,6 +269,9 @@ func (a *app) sidebar(c *ui.Context) {
 }
 
 func (a *app) compactSidebar(c *ui.Context) {
+	ui.Box(c.Key("brand")).Size(40, 40).Center().Margin(0, 0, 8, 0).Children(func() {
+		ui.Image(c, brandMark).Size(32, 32)
+	})
 	ui.Scroll(c.Key("nav")).TrackScroll(&a.navScroll).Grow(1).Children(func() {
 		for _, n := range a.sidebarItems() {
 			a.navItem(c, n.icon, n.label, n.route)
@@ -278,6 +282,16 @@ func (a *app) compactSidebar(c *ui.Context) {
 	})
 	a.navItem(c, iconPlug, T("Plugins"), route{page: pagePlugins})
 	a.compactAccount(c)
+}
+
+func (a *app) brand(c *ui.Context) {
+	logo := wordmark
+	if a.pal.dark {
+		logo = wordmarkDark
+	}
+	ui.Row(c.Key("brand")).Height(40).PaddingX(4).AlignItems(ui.Center).Children(func() {
+		ui.Image(c, logo).Height(28).Fit(ui.Contain)
+	})
 }
 
 func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {

@@ -270,7 +270,8 @@ func (a *app) lensView(c *ui.Context) {
 			}
 			ui.Text(c, shortcut).FontSize(11).TextColor(p.faint)
 		})
-		ui.Row(c).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
+			ui.Icon(c, iconLens).Size(15, 15).TextColor(p.accent)
 			ui.Text(c, T("Lens")).FontSize(12).FontWeight(700).TextColor(p.accent)
 			ui.Text(c, T("Search music and commands")).FontSize(12).TextColor(p.muted)
 		})
@@ -293,7 +294,7 @@ func (a *app) lensView(c *ui.Context) {
 				button.Background(p.hover)
 			}
 			if item.disabled {
-				button.Opacity(0.45)
+				button.Opacity(0.45).Description(T("Unavailable"))
 			}
 			button.Children(func() {
 				if item.image != "" {
@@ -308,6 +309,9 @@ func (a *app) lensView(c *ui.Context) {
 					if item.subtitle != "" {
 						ui.Text(c, item.subtitle).FontSize(11.5).TextColor(p.muted).SingleLine()
 					}
+					if item.disabled {
+						ui.Text(c, T("Unavailable")).FontSize(11.5).TextColor(p.muted).SingleLine()
+					}
 				})
 				ui.Text(c, item.category).FontSize(10.5).TextColor(p.faint).SingleLine()
 			})
@@ -320,14 +324,15 @@ func (a *app) lensView(c *ui.Context) {
 			if a.lens.loading {
 				a.empty(c, T("Searching…"))
 			} else if a.lens.failed {
-				a.empty(c, T("The search failed. Try again."))
+				ui.Text(c, T("The search failed. Try again.")).Role(ui.RoleAlert).
+					FontSize(13).TextColor(p.danger).Padding(40, 0).AlignSelf(ui.Center)
 			} else {
 				a.empty(c, T("Nothing found"))
 			}
 		} else if a.lens.loading {
 			ui.Text(c, T("Searching…")).FontSize(11.5).TextColor(p.muted)
 		} else if a.lens.failed {
-			ui.Text(c, T("The search failed. Try again.")).FontSize(11.5).TextColor(p.danger)
+			ui.Text(c, T("The search failed. Try again.")).Role(ui.RoleAlert).FontSize(11.5).TextColor(p.danger)
 		}
 		ui.Row(c).AlignItems(ui.Center).Gap(14).Children(func() {
 			ui.Text(c, "↑ ↓").FontSize(11).TextColor(p.faint)

@@ -242,7 +242,7 @@ func (a *app) npRise(e ui.Element, n int) ui.Element {
 // drift of its own colors, the controls, and lyrics that follow the song.
 func (a *app) nowPlayingView(c *ui.Context) {
 	pl := a.pl
-	tr := pl.Current()
+	tr := a.displayTrack(pl.Current())
 	w, h := c.Size()
 	art := a.art.get(sized(tr.Album.ImageURL, 600), true)
 	// The colors stay the last song's while its cover loads, rather than
@@ -286,6 +286,7 @@ func (a *app) nowPlayingView(c *ui.Context) {
 func (a *app) nowPlayingBody(c *ui.Context, tr *music.Track, art *artwork, accent ui.Color, w, h float32, pointerIn bool) {
 	pl := a.pl
 	a.lyricToolsDialog(c)
+	a.lyricWorkbenchDialog(c)
 	a.commentsFor(tr)
 	// An episode has what it is about and its captions in place of lyrics; a
 	// song, lyrics in place of those. Comments are for a source that has them.
@@ -322,15 +323,8 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *music.Track, art *artwork, accen
 			})
 		})
 		if a.npPane == paneStage {
-			// The stage takes the whole view: the lyrics are the show, the
-			// controls a slim bar at the foot.
-			a.npRise(reveal(npTabsRow(c, w), pointerIn), 0).Children(func() {
-				a.paneTabs(c)
-				a.stageStyleButton(c)
-				a.lyricToolsButton(c)
-			})
-			a.stage(c, tr, accent)
-			a.stageBar(c, tr, art, accent)
+			// Cinema takes the whole Stage pane; Wall remains its own pane.
+			a.stagePane(c, tr, art, accent, w, h, pointerIn)
 			return
 		}
 		if a.npPane == paneWall {
@@ -642,6 +636,9 @@ func (a *app) lyricsPane(c *ui.Context, tr *music.Track, h float32) {
 	pl := a.pl
 	lines, loaded := pl.Lyrics()
 	lines = a.lyricsForDisplay(lines)
+	if preview := a.lyricWorkbench.previewLines(); preview != nil {
+		lines = preview
+	}
 	if len(lines) == 0 {
 		col := ui.Column(c).Grow(1)
 		if loaded {
@@ -652,7 +649,7 @@ func (a *app) lyricsPane(c *ui.Context, tr *music.Track, h float32) {
 		a.lyricHead(c, lines, loaded)
 		col.Children(func() {
 			if !loaded {
-				lyricsSkeleton(c, npShimmer(c))
+				lyricsSkeleton(c, a.npShimmer(c))
 				return
 			}
 			ui.Text(c, T("No lyrics. Enjoy the music.")).FontSize(24).FontWeight(700).TextColor(white.Alpha(0.4))
@@ -697,9 +694,11 @@ func (a *app) lyricHead(c *ui.Context, lines []lyrics.Line, loaded bool) {
 		}
 	}
 	ui.Row(c.Key("lyric-head")).Padding(0, 12, 6, 12).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).Grow(1).Children(func() { a.lyricCaption(c, a.pl.LyricsInfo()) })
+		lines, loaded := a.pl.Lyrics()
+		ui.Column(c).Grow(1).Children(func() { a.lyricCaption(c, a.pl.LyricsInfo(), loaded, len(lines) > 0, white.Alpha(0.42)) })
 		a.lyricToolsButton(c)
-		a.lyricToggle(c, hasTranslation)
+		a.lyricWorkbenchButton(c)
+		a.lyricToggle(c, hasTranslation, white)
 	})
 }
 
@@ -818,7 +817,7 @@ func (a *app) timedLines(c *ui.Context, scroll ui.Element, lines []lyrics.Line, 
 			}
 		}
 		a.lyricAt = cur
-		a.lyricGlide.to(c, &a.lyricScroll, min(max(0, target), a.lyricScroll.MaxY))
+		a.lyricGlide.to(c, &a.lyricScroll, min(max(0, target), a.lyricScroll.MaxY), a.reducedMotion(c))
 	}
 }
 
@@ -859,15 +858,17 @@ func (g *lyricGlide) at(now time.Time) (lag, v float64) {
 
 // to scrolls s to target from the next frame, gliding from where it
 // shows, at the speed it went if it was on its way.
-func (g *lyricGlide) to(c *ui.Context, s *ui.ScrollState, target float32) {
+func (g *lyricGlide) to(c *ui.Context, s *ui.ScrollState, target float32, still bool) {
 	now := c.Now()
 	lag, v := g.at(now)
 	shown := float64(s.Y) + lag
 	g.target, g.pending = target, true
-	g.on = !c.Preferences().ReduceMotion
+	g.on = !still
 	g.start, g.a = now, shown-float64(target)
 	g.b = v + lyricOmega*g.a
-	c.AnimationFrame()
+	if !still {
+		c.AnimationFrame()
+	}
 }
 
 // step returns the lag of the lines in this frame, and asks for the next

@@ -47,7 +47,13 @@ func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 		return false
 	})
 	pressed := st.held
+	canceled := s.PressCanceled()
+	if canceled {
+		st.held, st.active = false, false
+		st.v = pl.Position().Seconds()
+	}
 	switch {
+	case canceled:
 	case pressed:
 		st.active = true
 	case st.active:
@@ -345,13 +351,21 @@ func (a *app) transport(c *ui.Context, color, dim, on ui.Color, size float32) {
 		if iconButton(c.Key("shuffle"), iconShuffle, size*0.62, shuffle, T("Shuffle")).Clicked() {
 			pl.ToggleShuffle()
 		}
-		if iconButton(c.Key("prev"), iconPrev, size*0.85, color, T("Previous")).Clicked() {
+		prev := iconButton(c.Key("prev"), iconPrev, size*0.85, color, T("Previous"))
+		play := playButton(c.Key("play"), pl.Playing(), size*1.25, color)
+		next := iconButton(c.Key("next"), iconNext, size*0.85, color, T("Next"))
+		for _, b := range []ui.Element{prev, play, next} {
+			if idle {
+				b.Disabled(true).Opacity(0.35)
+			}
+		}
+		if prev.Clicked() {
 			pl.Prev()
 		}
-		if playButton(c.Key("play"), pl.Playing(), size*1.25, color).Clicked() {
+		if play.Clicked() {
 			pl.TogglePlay()
 		}
-		if iconButton(c.Key("next"), iconNext, size*0.85, color, T("Next")).Clicked() {
+		if next.Clicked() {
 			pl.Next()
 		}
 		repeat, ricon := dim, iconRepeat
@@ -372,7 +386,7 @@ func (a *app) transport(c *ui.Context, color, dim, on ui.Color, size float32) {
 func (a *app) playerBar(c *ui.Context) {
 	p := a.pal
 	pl := a.pl
-	tr := pl.Current()
+	tr := a.displayTrack(pl.Current())
 	a.tickTimes(c)
 	// Over the foot of the page: while content is under it, its edge frosts
 	// it, with a hairline along the top.

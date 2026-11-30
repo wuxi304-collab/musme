@@ -1,10 +1,7 @@
 package app
 
 import (
-	"encoding/json"
-	"fmt"
 	"os"
-	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -171,6 +168,7 @@ func (a *app) settingsView(c *ui.Context) {
 			top = topBar(c) + 4
 		}
 		ui.Column(c).Width(settingsSidebarWidth).Shrink(0).Padding(top, 12, 14, 12).Gap(2).Background(p.sidebar).DragWindow().Children(func() {
+			a.brand(c)
 			a.settingsSearch(c, p)
 			for _, sec := range sections {
 				a.settingsNavItem(c, p, sec, query == "" && sec.id == current.id)
@@ -316,51 +314,6 @@ func settingsRowView(c *ui.Context, p palette, label, desc string, control func(
 	})
 }
 
-// libraryAuditSummary reads the V4 maintenance files written by the library
-// audit so the settings can show what is actually in the local collection.
-func (a *app) libraryAuditSummary() (files, lyrics, report string) {
-	files = T("Not available")
-	lyrics = T("Not available")
-	if a.local == nil {
-		return
-	}
-	folders := a.local.Folders()
-	if len(folders) == 0 {
-		return
-	}
-	base := filepath.Join(folders[0], ".workbuddy-ai")
-	report = filepath.Join(base, "audit_report.html")
-
-	var lib struct {
-		Counts struct {
-			Audio int `json:"audio"`
-			Jpg   int `json:"jpg"`
-			Lrc   int `json:"lrc"`
-		} `json:"counts"`
-	}
-	if b, err := os.ReadFile(filepath.Join(base, "library.json")); err == nil && json.Unmarshal(b, &lib) == nil {
-		files = fmt.Sprintf("%d audio · %d covers · %d lyrics", lib.Counts.Audio, lib.Counts.Jpg, lib.Counts.Lrc)
-	}
-	var statuses []struct {
-		Status string `json:"status"`
-	}
-	if b, err := os.ReadFile(filepath.Join(base, "lyrics_status.json")); err == nil && json.Unmarshal(b, &statuses) == nil {
-		var synced, instrumental, missing int
-		for _, s := range statuses {
-			switch s.Status {
-			case "SYNCED":
-				synced++
-			case "INSTRUMENTAL":
-				instrumental++
-			case "MISSING":
-				missing++
-			}
-		}
-		lyrics = fmt.Sprintf("%d synced · %d instrumental · %d missing", synced, instrumental, missing)
-	}
-	return
-}
-
 // settingsSections are the pages of the settings, those that apply here.
 func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 	s := &a.settings
@@ -403,6 +356,28 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 				a.changed()
 			}
 		})
+		row(T("Automatic Lyrics & Covers"), T("Fill in missing lyrics and covers for newly added songs. Your music files are not changed."), func() {
+			if ui.Switch(c.Key("online-enrichment"), &s.EnrichmentEnabled).Label(T("Automatic Lyrics & Covers")).Changed() {
+				if !s.EnrichmentEnabled {
+					a.cancelEnrichment("")
+				} else {
+					a.prepareEnrichment()
+				}
+				a.changed()
+			}
+		})
+		block(T("More Options"), func() {
+			row(T("Use Saved Information Only"), T("Use information already saved in musme without looking anything up online."), func() {
+				if ui.Switch(c.Key("offline-enrichment"), &s.EnrichmentOffline).Label(T("Use Saved Information Only")).Changed() {
+					a.setEnrichmentOffline(s.EnrichmentOffline)
+				}
+			})
+			row(T("Fill In Missing Info in the Background"), T("Keep missing lyrics and covers up to date when musme is idle."), func() {
+				if ui.Switch(c.Key("idle-enrichment"), &s.EnrichmentIdle).Label(T("Fill In Missing Info in the Background")).Changed() {
+					a.setEnrichmentIdle(s.EnrichmentIdle)
+				}
+			})
+		})
 		row(T("Now Playing Style"), T("Show the song playing as its cover, or as a record or a cassette turning as it plays"), func() {
 			labels := make([]string, len(playerStyles))
 			at := 0
@@ -441,7 +416,7 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 
 	// Only on macOS, the one with a notch player.
 	if a.notch != nil {
-		add("notch", T("Notch Player"), iconLaptop, func(row settingsRow, block settingsBlock) {
+		add("notch", T("Notch Player"), iconDevice, func(row settingsRow, block settingsBlock) {
 			row(T("Show the Notch Player"), T("A small player at the notch on top of the screen, which opens as the pointer rests on it"), func() {
 				if ui.Switch(c.Key("notch"), &s.Notch).Label(T("Show the Notch Player")).Changed() {
 					a.changed()
@@ -568,26 +543,16 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 		a.labRows(c, row, block)
 	})
 
-	add("library", T("Library Audit"), iconAlbum, func(row settingsRow, block settingsBlock) {
-		files, lyrics, report := a.libraryAuditSummary()
-		row(T("Library Files"), files, func() {})
-		row(T("Lyrics Status"), lyrics, func() {})
-		row(T("ReplayGain Tags"), T("Read from indexed tags; Vault does not analyze or rewrite audio."), func() {})
-		row(T("Vault"), T("Read-only library workspace"), func() {
-			if ui.Button(c.Key("open-vault"), T("Open")).Clicked() {
+	add("library", T("Music Library"), iconAlbum, func(row settingsRow, block settingsBlock) {
+		row(T("Music Library"), T("Check your songs, lyrics and covers."), func() {
+			if ui.Button(c.Key("open-vault"), T("Open Music Library")).Clicked() {
 				a.open(route{page: pageVault})
 			}
 		})
-		row(T("Open Audit Report"), report, func() {
-			if ui.Button(c.Key("open-audit-report"), T("Open")).Clicked() {
-				_ = mygo.Shell.OpenPath(report)
-			}
-		})
 		if a.local != nil && len(a.local.Folders()) > 0 {
-			folder := a.local.Folders()[0]
-			row(T("Open Library Folder"), folder, func() {
-				if ui.Button(c.Key("open-library-folder"), T("Open")).Clicked() {
-					_ = mygo.Shell.OpenPath(folder)
+			row(T("Library Folder"), "", func() {
+				if ui.Button(c.Key("open-library-folder"), T("Open Folder")).Clicked() {
+					_ = mygo.Shell.OpenPath(a.local.Folders()[0])
 				}
 			})
 		}
@@ -605,9 +570,15 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 					setUpdateChecks(on)
 				}
 			})
-			row(T("Download and Install Automatically"), T("Download new versions in the background, to take effect the next time the app opens"), func() {
+			downloadDesc := T("Download new versions in the background, to take effect the next time the app opens")
+			if !updateChecks() {
+				downloadDesc = T("Enable automatic update checks before enabling automatic downloads")
+			}
+			row(T("Download and Install Automatically"), downloadDesc, func() {
 				on := updateDownloads()
-				if ui.Switch(c.Key("update-downloads"), &on).Label(T("Download and Install Automatically")).Disabled(!updateChecks()).Changed() {
+				downloads := ui.Switch(c.Key("update-downloads"), &on).Label(T("Download and Install Automatically")).Disabled(!updateChecks())
+				downloads.Description(downloadDesc)
+				if downloads.Changed() {
 					setUpdateDownloads(on)
 				}
 			})
@@ -665,9 +636,20 @@ func (a *app) pluginEnabled(lib *library) bool { return slices.Contains(a.libs, 
 func (a *app) pluginSwitch(c *ui.Context, lib *library) {
 	on := a.pluginEnabled(lib)
 	last := on && len(a.libs) == 1
-	if ui.Switch(c.Key("enabled"), &on).Label(Tf("Enable %s", lib.name())).Disabled(last).Changed() {
-		a.setPluginEnabled(lib, on)
+	label := Tf("Enable %s", lib.name())
+	if last {
+		label = Tf("Enable %s — last enabled source", lib.name())
 	}
+	ui.Column(c).Gap(4).AlignItems(ui.End).Children(func() {
+		sw := ui.Switch(c.Key("enabled"), &on).Label(label).Disabled(last)
+		if last {
+			sw.Description(T("At least one source must stay enabled"))
+			ui.Text(c, T("At least one source must stay enabled")).FontSize(11).TextColor(a.pal.muted).TextAlign(ui.End)
+		}
+		if sw.Changed() {
+			a.setPluginEnabled(lib, on)
+		}
+	})
 }
 
 // guarded is a source with permissions: a plugin.

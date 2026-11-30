@@ -69,7 +69,7 @@ func TestCompactNavigationAndPlayerTargets(t *testing.T) {
 	if a.route.page != pagePlugins {
 		t.Fatalf("clicked compact Plugins but route is %v", a.route.page)
 	}
-	for _, label := range []string{"Play/Pause", "Progress", "Lyrics", "Queue", "Volume"} {
+	for _, label := range []string{"Play/Pause", "Progress", "Lyrics", "Queue", "Volume", "Open Signal"} {
 		r, ok := tt.Find(label)
 		if !ok {
 			t.Errorf("required player control %q is missing", label)

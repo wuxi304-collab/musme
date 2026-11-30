@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -89,6 +90,135 @@ func TestArtistAlbums(t *testing.T) {
 	tt.Frame()
 	if _, ok := tt.Find("迷跡波"); !ok {
 		t.Error("the tab went back to the songs")
+	}
+}
+
+// An album cover plays its uncached tracks and queues them without opening the page.
+func TestAlbumCardPlaybackAndQueue(t *testing.T) {
+	a := newTestApp()
+	tracks := []music.Track{song("1", "First"), song("2", "Second"), song("3", "Third")}
+	for i := range tracks {
+		tracks[i].Source = "fake"
+	}
+	asked := make(chan string, 4)
+	ch := posts(a)
+	fake(a).album = func(id string) (*music.AlbumPage, error) {
+		asked <- id
+		return &music.AlbumPage{Album: music.Album{ID: id, Name: "迷跡波"}, Tracks: tracks}, nil
+	}
+	a.artists["12"] = &artistData{page: &music.ArtistPage{
+		Artist: music.Artist{ID: "12", Name: "乙"},
+		Albums: []music.Album{{ID: "8", Name: "迷跡波"}},
+	}}
+	a.open(route{page: pageArtist, id: "12"})
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+	if err := tt.Click("Albums"); err != nil {
+		t.Fatal(err)
+	}
+	r, ok := tt.Find("迷跡波")
+	if !ok {
+		t.Fatal("no album card")
+	}
+	x, y := r.X+r.W-29, r.Y+r.W-29
+	if err := tt.RightClick("迷跡波"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("Add Album to Queue"); err != nil {
+		t.Fatal(err)
+	}
+	if id := wait(t, asked, "the album load"); id != "8" {
+		t.Fatalf("loaded album %q", id)
+	}
+	runPost(t, ch)
+	if len(a.pl.Queue()) != 3 {
+		t.Fatalf("album queue has %d tracks, want 3", len(a.pl.Queue()))
+	}
+	tt.Move(x, y)
+	tt.Advance(time.Second)
+	tt.Frame()
+	if err := tt.Click("Play"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.route.page != pageArtist || a.pl.Current() == nil || a.pl.Current().ID != "1" || len(a.pl.Queue()) != 3 {
+		t.Fatalf("cover play: route=%+v current=%+v queue=%+v", a.route, a.pl.Current(), a.pl.Queue())
+	}
+}
+
+// Saving an album card updates the owning artist cache and survives a rebuild.
+func TestAlbumCardSavePersists(t *testing.T) {
+	a := newTestApp()
+	a.account = &music.Account{ID: "1"}
+	ch := posts(a)
+	asked := make(chan bool, 2)
+	fake(a).saveAlbum = func(id string, on bool) error { asked <- on; return nil }
+	a.artists["12"] = &artistData{page: &music.ArtistPage{
+		Artist: music.Artist{ID: "12", Name: "乙"},
+		Albums: []music.Album{{ID: "8", Name: "迷跡波"}},
+	}}
+	a.open(route{page: pageArtist, id: "12"})
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+	if err := tt.Click("Albums"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.RightClick("迷跡波"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("Save Album"); err != nil {
+		t.Fatal(err)
+	}
+	if !wait(t, asked, "the album save") {
+		t.Fatal("album save was not requested")
+	}
+	runPost(t, ch)
+	tt.Frame()
+	if !a.artists["12"].page.Albums[0].Saved {
+		t.Fatal("the saved album reverted in its owning cache")
+	}
+	if err := tt.RightClick("迷跡波"); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(tt.Menu(), "Unsave Album") {
+		t.Fatalf("rebuilt card still offers %q", tt.Menu())
+	}
+}
+
+// A failed album-card load reports the failure and leaves the action retryable.
+func TestAlbumCardLoadFailureIsReported(t *testing.T) {
+	a := newTestApp()
+	ch := posts(a)
+	asked := make(chan string, 2)
+	fake(a).album = func(id string) (*music.AlbumPage, error) {
+		asked <- id
+		return nil, errors.New("offline")
+	}
+	a.artists["12"] = &artistData{page: &music.ArtistPage{
+		Artist: music.Artist{ID: "12", Name: "乙"},
+		Albums: []music.Album{{ID: "8", Name: "迷跡波"}},
+	}}
+	a.open(route{page: pageArtist, id: "12"})
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+	if err := tt.Click("Albums"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.RightClick("迷跡波"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("Play Album"); err != nil {
+		t.Fatal(err)
+	}
+	if id := wait(t, asked, "the album load"); id != "8" {
+		t.Fatalf("loaded album %q", id)
+	}
+	runPost(t, ch)
+	if a.toast == "" {
+		t.Fatal("failed album load disappeared without a message")
+	}
+	if d := a.albums["8"]; d == nil || d.loading || d.err == "" {
+		t.Fatalf("failed album is not retryable: %+v", d)
 	}
 }
 
