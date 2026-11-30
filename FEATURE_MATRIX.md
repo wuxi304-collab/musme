@@ -109,24 +109,25 @@ A menu entry, card or switch never makes a row IMPLEMENTED.
 | Capability | Status | Evidence / gap |
 |---|---|---|
 | Album mode | IMPLEMENTED | cover-centred Now Playing |
-| Artist photo mode | PARTIAL | gallery media exists; timed crossfade needs 2.0 work |
+| Artist photo mode | IMPLEMENTED | `artistPortrait` shows verified photos only, from the cached gallery and the provider |
 | Lyrics mode | IMPLEMENTED | timed lyrics share the player clock |
-| Minimal mode | PARTIAL | reduced visual modes exist; not a named user mode |
+| Minimal mode | IMPLEMENTED | `cinemaMinimalID`: cover, title, quiet progress line; no transport; Space and Escape kept; fog and smoke off |
 | Artist + Lyrics mix | NOT_IMPLEMENTED | — |
-| Photo interval / crossfade | PARTIAL | gallery has transitions; fixed 12 s rotation not wired |
+| Photo interval / crossfade | IMPLEMENTED | 12 s per photo, 800 ms crossfade and a slow zoom; reduced motion cuts directly |
 | Theme colour from artwork | IMPLEMENTED | `dominantColor` and backdrop |
 | Full screen | IMPLEMENTED | stage layer |
 | Mini / screensaver | PARTIAL | notch mini player; no screensaver |
-| Quick track-change cancellation | PARTIAL | media requests are generation-guarded; needs a dedicated test |
+| Quick track-change cancellation | IMPLEMENTED | portrait state is keyed by source and artist, so another artist starts at their first photo; `TestArtistPortraitRotatesVerifiedPhotos` |
 
 ## P6 — Artist and album pages
 
 | Capability | Status | Evidence / gap |
 |---|---|---|
-| Artist portrait / banner | PARTIAL | image from provider gallery when present |
+| Artist portrait / banner | PARTIAL | image from provider gallery when present; no banner surface |
 | Biography and source | PARTIAL | Wikidata profile provider; UI surface limited |
 | Photo gallery | IMPLEMENTED | gallery viewer |
 | Local songs / albums timeline | IMPLEMENTED | `ui_artist.go` |
+| Artist header at narrow widths | IMPLEMENTED | the photo is 140 px below 900 px, and the tabs replaced a section title that repeated the chosen tab's word |
 | Collaborations | NOT_IMPLEMENTED | no relation data |
 | Credits (writer/composer) | NOT_IMPLEMENTED | tags do not carry it into the model |
 | Recording versions | NOT_IMPLEMENTED | duplicate identity exists; no version comparison UI |

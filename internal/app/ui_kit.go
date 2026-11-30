@@ -119,16 +119,20 @@ var (
 	motionSelect = ui.Animation{Duration: 160 * time.Millisecond}
 )
 
+func (a *app) motionSuspended() bool {
+	return a.settings.LowPower || a.windowHidden || a.windowMinimized
+}
+
 func (a *app) reducedMotion(c *ui.Context) bool {
-	return c.Preferences().ReduceMotion || a.settings.LowPower
+	return c.Preferences().ReduceMotion || a.motionSuspended()
 }
 
 func (a *app) fogEnabled(c *ui.Context) bool {
-	return a.settings.Fog && !a.reducedMotion(c)
+	return a.settings.Fog && !a.reducedMotion(c) && !a.stageMinimal()
 }
 
 func (a *app) smokeEnabled(c *ui.Context) bool {
-	return a.settings.Smoke && !a.reducedMotion(c)
+	return a.settings.Smoke && !a.reducedMotion(c) && !a.stageMinimal()
 }
 
 func (a *app) sparksEnabled(c *ui.Context) bool {
@@ -225,7 +229,7 @@ func (a *app) cover(c *ui.Context, url string, px int, size, radius float32) ui.
 	}
 	box.Children(func() {
 		if in < 1 {
-			ui.Icon(c, iconWave).Size(size*0.42, size*0.42).TextColor(p.muted).Opacity(1 - in)
+			ui.Image(c, coverBlank).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Cover).Radius(radius).Opacity(1 - in)
 		}
 		artImage(c, bmp, radius, in)
 	})

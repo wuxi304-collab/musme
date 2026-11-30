@@ -83,6 +83,7 @@ type artistData struct {
 const (
 	artistSongs = iota
 	artistAlbums
+	artistImages
 )
 
 func (a *app) loadArtist(lib *library, id string) {
@@ -159,11 +160,20 @@ func (a *app) artistPage(c *ui.Context) {
 	}
 	header := func(c *ui.Context) { a.artistHeader(c, d) }
 	tab := d.tab
-	switch {
-	case len(d.page.Tracks) == 0:
-		tab = artistAlbums
-	case len(d.page.Albums) == 0:
-		tab = artistSongs
+	if tab != artistImages {
+		switch {
+		case len(d.page.Tracks) == 0:
+			tab = artistAlbums
+		case len(d.page.Albums) == 0:
+			tab = artistSongs
+		}
+	}
+	if tab == artistImages {
+		a.scrollPage(c, func() {
+			header(c)
+			a.artistGallery(c, a.route.src, a.route.id, a.pal.dark)
+		})
+		return
 	}
 	if tab == artistAlbums {
 		a.scrollPage(c, func() {
@@ -202,13 +212,20 @@ func (a *app) artistHeader(c *ui.Context, d *artistData) {
 	ar := &d.page.Artist
 	songs := d.page.Tracks
 	lib := a.library
-	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 8, 0).Children(func() {
-		ui.Box(c).Size(artistPhotoSize, artistPhotoSize).Radius(artistPhotoSize/2).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
-			a.coverFill(c, ar.ImageURL, 600, artistPhotoSize/2)
+	// A narrow window gives the name and the actions the room the photo
+	// was taking, rather than squeezing them into a column beside it.
+	w, _ := c.Size()
+	photo, gap := float32(artistPhotoSize), float32(28)
+	if w < 900 {
+		photo, gap = 140, 20
+	}
+	ui.Row(c).Gap(gap).AlignItems(ui.End).Padding(0, 0, 8, 0).Children(func() {
+		ui.Box(c).Size(photo, photo).Radius(photo/2).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
+			a.coverFill(c, ar.ImageURL, 600, photo/2)
 		})
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
 			ui.Text(c, T("Artist")).FontSize(12).FontWeight(600).TextColor(p.accent)
-			ui.Text(c, ar.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
+			ui.Text(c, ar.Name).FontSize(typePageTitle).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
 			var meta []string
 			if len(songs) > 0 {
 				meta = append(meta, i18n.Songs(len(songs)))
@@ -235,22 +252,20 @@ func (a *app) artistHeader(c *ui.Context, d *artistData) {
 			})
 		})
 	})
-	title := T("Songs")
-	if d.tab == artistAlbums || len(songs) == 0 {
-		title = T("Albums")
-	}
-	ui.Row(c).AlignItems(ui.Center).Margin(34, 0, 14, 0).Children(func() {
-		ui.Text(c, title).FontSize(19).FontWeight(700).LetterSpacing(-0.3)
-		ui.Spacer(c)
-		if len(songs) > 0 && len(d.page.Albums) > 0 {
-			segmented(c.Key("tab"), &d.tab, T("Songs"), T("Albums"))
-		}
+	// The tabs name the list already: a heading above them repeated the
+	// chosen tab word, so the list starts with the control.
+	ui.Row(c).AlignItems(ui.Center).Margin(28, 0, 14, 0).Children(func() {
+		segmented(c.Key("tab"), &d.tab, T("Songs"), T("Albums"), T("Images"))
 	})
 }
 
 func (a *app) artistHeaderSkeleton(c *ui.Context, s shimmer) {
+	photo := float32(artistPhotoSize)
+	if w, _ := c.Size(); w < 900 {
+		photo = 140
+	}
 	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 8, 0).Children(func() {
-		s.bone(c, artistPhotoSize/2).Size(artistPhotoSize, artistPhotoSize)
+		s.bone(c, photo/2).Size(photo, photo)
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
 			s.text(c, 12, 1.3).Width(24)
 			s.text(c, 30, 1.2).WidthPercent(32)
@@ -265,5 +280,7 @@ func (a *app) artistHeaderSkeleton(c *ui.Context, s shimmer) {
 			})
 		})
 	})
-	a.section(c, T("Songs"))
+	ui.Row(c).Margin(28, 0, 14, 0).Children(func() {
+		s.bone(c, 15).Size(240, 32)
+	})
 }

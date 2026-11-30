@@ -839,6 +839,7 @@ var zhCN = map[string]string{
 	"Artist Portrait":             "艺人肖像",
 	"Album Archive":               "专辑档案",
 	"Queue Wall":                  "队列墙",
+	"Minimal":                     "极简",
 	"Artist Archive":              "艺人档案",
 	"Photo credit: %s":            "照片署名：%s",
 	"No verified artist portrait": "没有已验证的艺人肖像",

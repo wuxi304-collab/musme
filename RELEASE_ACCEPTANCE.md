@@ -93,13 +93,21 @@ The other files and hashes are in `build/musme-2.0-dev/SHA256SUMS`.
 - The bar height reads the layout token; the title keeps more room at narrow widths.
 - Frame test cropped the bar from the fixed wide sidebar, hiding the cover at 880 px; it now uses the actual navigation width.
 
+**Cinema and artist pages (P5)**
+
+- Artist Portrait rotates every verified photo of the artist: 12 s each, an 800 ms crossfade and a slow centre zoom; reduced motion cuts directly.
+- Rotation state is keyed by source and artist, so a fast change to another artist starts at their first photo; a test covers the change.
+- Minimal is now a named display mode: cover, title, artist and a quiet progress line, no transport, with Space and Escape still working and fog and smoke off.
+- The artist page shrinks its photo to 140 px below 900 px and drops the section title that repeated the chosen tab's word.
+- The tabs row is now the first thing above the list; the loading skeleton matches it.
+
 ## 4. Not accepted
 
 This build does **not** satisfy the full 2.0 release gate. Not implemented or not verified:
 
 - the Listening Journal, which needs play timestamps rather than an invented history;
 - moving the Signal/Lyrics cards fully out of the top rail;
-- the Cinema artist rotation and Minimal mode;
+- Artist + Lyrics in one Cinema composition;
 - Album Adaptive theme;
 - professional audio (exclusive mode, gapless, PEQ, CUE);
 - discovery rules and the listening journal;
