@@ -1,15 +1,48 @@
 package app
 
 import (
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"musme/internal/music"
 )
+
+func TestArtistProfileMatchesNameVariants(t *testing.T) {
+	dir := t.TempDir()
+	oldPath, _ := mygo.App.Path(mygo.PathUserData)
+	mygo.App.SetPath(mygo.PathUserData, dir)
+	defer mygo.App.SetPath(mygo.PathUserData, oldPath)
+	path := filepath.Join(dir, "artist-profiles.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	profiles := artistProfileFile{Version: 1, Profiles: []artistProfile{{
+		Name: "Ａrtist  One", Biography: "saved biography", Country: "CN",
+		SourceURL: "https://www.wikidata.org/wiki/Q1",
+	}}}
+	raw, err := json.Marshal(profiles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := newTestApp()
+	for _, name := range []string{"Artist One", " Artist   One ", "ａｒｔｉｓｔ one"} {
+		got, ok := a.profileFor(name)
+		if !ok || got.Biography != "saved biography" {
+			t.Errorf("profileFor(%q) = %+v, %v; want the saved biography", name, got, ok)
+		}
+	}
+}
 
 // Each artist's name opens their page: from Now Playing, which closes, and
 // from a song's row, which doesn't play the song as the row's click would.

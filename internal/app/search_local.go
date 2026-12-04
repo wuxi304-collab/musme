@@ -204,13 +204,31 @@ func textScore(q, s string) int {
 }
 
 // playSuggestedTrack plays a song chosen from the search, and opens Now
-// Playing, on the lyrics when the choice was a line of them.
-func (a *app) playSuggestedTrack(tr music.Track, words bool) {
-	a.pl.PlayQueue([]music.Track{tr}, 0)
+// Playing, on the lyrics when the choice was a line of them. A lyric choice
+// starts at that line, using the same lyric-offset convention as a click in
+// Now Playing.
+func (a *app) playSuggestedTrack(tr music.Track, words bool, at time.Duration) {
+	if sameTrack(a.pl.Current(), &tr) {
+		if words {
+			a.pl.Seek(a.lyricSeekPosition(at))
+		}
+	} else {
+		start := time.Duration(0)
+		if words {
+			start = a.lyricSeekPosition(at)
+		}
+		a.pl.PlayQueueAt([]music.Track{tr}, 0, start)
+	}
 	a.nowPlaying = true
 	if words {
 		a.npPane = paneLyrics
 	} else {
 		a.npPane = a.lyricsPaneChosen()
 	}
+}
+
+// lyricSeekPosition converts a displayed lyric timestamp into the playback
+// position that shows it, exactly as a click in Now Playing does.
+func (a *app) lyricSeekPosition(at time.Duration) time.Duration {
+	return max(0, at+time.Duration(a.settings.LyricOffset)*time.Millisecond)
 }

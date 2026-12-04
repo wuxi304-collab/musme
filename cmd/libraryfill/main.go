@@ -184,8 +184,17 @@ func main() {
 		}
 	}
 	artistSummary := ""
+	var artistErr error
 	if want["artists"] {
-		artistSummary = run.fillArtists(tracks, *artistPath, *apply)
+		summary, err := run.fillArtists(tracks, *artistPath, *apply)
+		if err != nil {
+			// The profile file was not replaced. Keep the audit manifest so
+			// the failed run can still be inspected, and exit nonzero below.
+			artistErr = err
+			artistSummary = "artists: profile file not updated: " + err.Error()
+		} else {
+			artistSummary = summary
+		}
 	}
 
 	run.manifest.FinishedAt = time.Now()
@@ -197,6 +206,9 @@ func main() {
 		fmt.Printf("%s\n", artistSummary)
 	}
 	fmt.Printf("manifest: %s\n", *manifestPath)
+	if artistErr != nil {
+		fatal(artistErr)
+	}
 }
 
 func fatal(err error) {

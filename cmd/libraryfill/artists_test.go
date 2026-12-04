@@ -2,6 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -97,5 +100,138 @@ func TestArtistProfilesFileKeepsContractFields(t *testing.T) {
 		if !strings.Contains(text, field) {
 			t.Errorf("profile JSON is missing %s: %s", field, text)
 		}
+	}
+}
+
+// A partial run is not a replacement for the whole library: artists it did not
+// visit, and lookups that failed or stayed incomplete, keep their saved facts.
+func TestMergeArtistProfilesKeepsUncheckedAndFailedArtists(t *testing.T) {
+	oldA := artistProfile{
+		Name: "A", Biography: "old biography", Born: "1990-01-01", Country: "CN",
+		SourceURL: "https://www.wikidata.org/wiki/Q1", FetchedAt: "2026-12-01T00:00:00Z",
+	}
+	oldB := artistProfile{
+		Name: "B", Biography: "B biography", Born: "1980-02-02", Country: "GB",
+		SourceURL: "https://www.wikidata.org/wiki/Q2", FetchedAt: "2026-12-01T00:00:00Z",
+	}
+	failed := artistLookup{
+		Profile: artistProfile{Name: "A", FetchedAt: "2026-12-02T00:00:00Z"},
+		Audit:   artistAudit{Name: "A", Status: "missing", Reason: "TLS handshake timeout"},
+	}
+	ambiguous := artistLookup{
+		Profile: artistProfile{Name: "B", Ambiguous: true, FetchedAt: "2026-12-02T00:00:00Z"},
+		Audit:   artistAudit{Name: "B", Status: "ambiguous"},
+	}
+	freshC := artistLookup{
+		Profile: artistProfile{Name: "C", SourceURL: "https://www.wikidata.org/wiki/Q3"},
+		Audit:   artistAudit{Name: "C", Status: "partial"},
+	}
+
+	got, kept := mergeArtistProfiles([]artistProfile{oldA, oldB}, []artistLookup{failed, ambiguous, freshC})
+	if kept != 2 {
+		t.Fatalf("kept %d old profiles, want 2", kept)
+	}
+	byName := map[string]artistProfile{}
+	for _, profile := range got {
+		byName[profile.Name] = profile
+	}
+	if !reflect.DeepEqual(byName["A"], oldA) {
+		t.Fatalf("failed lookup changed A:\n got %#v\nwant %#v", byName["A"], oldA)
+	}
+	if !reflect.DeepEqual(byName["B"], oldB) {
+		t.Fatalf("ambiguous lookup changed B:\n got %#v\nwant %#v", byName["B"], oldB)
+	}
+	if _, ok := byName["C"]; !ok {
+		t.Fatal("a new artist from this run was not added")
+	}
+}
+
+// A complete answer replaces the old facts as one sourced snapshot; a partial
+// answer cannot mix its fields into that snapshot or move its source link.
+func TestMergeArtistProfilesUpdatesOnlyCompleteAnswer(t *testing.T) {
+	old := artistProfile{
+		Name: "A", Biography: "old biography", Born: "1990-01-01", Country: "CN",
+		SourceURL: "https://www.wikidata.org/wiki/Q1", FetchedAt: "2026-12-01T00:00:00Z",
+	}
+	partial := artistLookup{
+		Profile: artistProfile{
+			Name: "A", Biography: "new biography",
+			SourceURL: "https://www.wikidata.org/wiki/Q9", FetchedAt: "2026-12-02T00:00:00Z",
+		},
+		Audit: artistAudit{Name: "A", Status: "resolved"},
+	}
+	got, kept := mergeArtistProfiles([]artistProfile{old}, []artistLookup{partial})
+	if kept != 1 || !reflect.DeepEqual(got[0], old) {
+		t.Fatalf("partial answer changed old profile: kept=%d got=%#v", kept, got)
+	}
+
+	complete := artistLookup{
+		Profile: artistProfile{
+			Name: "A", Biography: "new biography", Born: "1991-03-04", Country: "SG",
+			SourceURL: "https://www.wikidata.org/wiki/Q9", FetchedAt: "2026-12-03T00:00:00Z",
+		},
+		Audit: artistAudit{Name: "A", Status: "resolved"},
+	}
+	got, kept = mergeArtistProfiles([]artistProfile{old}, []artistLookup{complete})
+	if kept != 0 || len(got) != 1 {
+		t.Fatalf("got %d profiles and kept %d, want one refreshed profile", len(got), kept)
+	}
+	if !reflect.DeepEqual(got[0], complete.Profile) {
+		t.Fatalf("merged profile:\n got %#v\nwant %#v", got[0], complete.Profile)
+	}
+}
+
+// A truncated run through the real fillArtists entry point leaves the file
+// byte-for-byte intact when none of its lookups can refresh the old profiles.
+func TestFillArtistsPartialRunDoesNotRewriteExistingFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "artist-profiles.json")
+	original := []byte(`{
+  "version": 1,
+  "profiles": [
+    {"name":"Old Artist","ambiguous":false,"biography":"keep me","born":"1970-01-01","country":"US","sourceUrl":"https://www.wikidata.org/wiki/Q1","fetchedAt":"2026-12-01T00:00:00Z"}
+  ]
+}
+`)
+	if err := os.WriteFile(path, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := &runner{}
+	summary, err := r.fillArtists(nil, path, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(summary, "kept 1 from earlier") {
+		t.Fatalf("summary %q does not report the retained profile", summary)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != string(original) {
+		t.Fatalf("a run with no artists rewrote the saved file:\n%s", after)
+	}
+}
+
+// Corrupt or future state is not treated as an empty starting point, because
+// doing so would let a successful-looking run destroy the only copy.
+func TestReadArtistProfilesRefusesUnsafeExistingFile(t *testing.T) {
+	for name, contents := range map[string]string{
+		"corrupt": `{"version":1,"profiles":[`,
+		"future":  `{"version":2,"profiles":[]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "artist-profiles.json")
+			if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := readArtistProfiles(path); err == nil {
+				t.Fatal("accepted an unsafe existing profile file")
+			}
+		})
+	}
+	none, err := readArtistProfiles(filepath.Join(t.TempDir(), "missing.json"))
+	if err != nil || len(none) != 0 {
+		t.Fatalf("a missing file should mean no old profiles, got %v, %v", none, err)
 	}
 }

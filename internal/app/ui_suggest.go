@@ -259,7 +259,7 @@ func (a *app) choose(key, q string) {
 		if i < len(a.suggestions.local.tracks) {
 			tr := a.suggestions.local.tracks[i]
 			a.dismissSuggestions()
-			a.playSuggestedTrack(tr, false)
+			a.playSuggestedTrack(tr, false, 0)
 		}
 		return
 	}
@@ -283,7 +283,7 @@ func (a *app) choose(key, q string) {
 		if i < len(a.suggestions.local.lyrics) {
 			hit := a.suggestions.local.lyrics[i]
 			a.dismissSuggestions()
-			a.playSuggestedTrack(hit.track, true)
+			a.playSuggestedTrack(hit.track, true, hit.at)
 		}
 		return
 	}

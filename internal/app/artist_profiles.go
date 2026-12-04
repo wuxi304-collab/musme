@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"golang.org/x/text/width"
 )
 
 // artistProfile is what the data side knows about an artist, from its file.
@@ -42,7 +44,7 @@ func artistProfilesFile() string {
 // at most every few seconds, so a profile written while the app runs shows.
 func (a *app) profileFor(name string) (artistProfile, bool) {
 	a.loadArtistProfiles()
-	p, ok := a.profiles.byName[strings.ToLower(strings.TrimSpace(name))]
+	p, ok := a.profiles.byName[artistProfileKey(name)]
 	if !ok || p.Ambiguous {
 		return p, false
 	}
@@ -94,10 +96,23 @@ func (a *app) loadArtistProfiles() {
 	}
 	byName := make(map[string]artistProfile, len(file.Profiles))
 	for _, p := range file.Profiles {
-		key := strings.ToLower(strings.TrimSpace(p.Name))
+		key := artistProfileKey(p.Name)
 		if key != "" {
 			byName[key] = p
 		}
 	}
 	cache.loaded, cache.mod, cache.byName = true, info.ModTime(), byName
+}
+
+// artistProfileKey is the same name key the data-side writer uses to merge
+// profiles: width-folded, whitespace-collapsed and case-folded. It only finds
+// a saved profile; the artist's display name is never rewritten.
+func artistProfileKey(name string) string {
+	name = width.Fold.String(name)
+	name = strings.ReplaceAll(name, "\u2019", "'")
+	name = strings.ReplaceAll(name, "\u2018", "'")
+	name = strings.ReplaceAll(name, "\u201c", `"`)
+	name = strings.ReplaceAll(name, "\u201d", `"`)
+	name = strings.ToLower(strings.TrimSpace(name))
+	return strings.Join(strings.Fields(name), " ")
 }

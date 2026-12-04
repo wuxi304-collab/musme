@@ -73,15 +73,22 @@ type artistLookup struct {
 }
 
 type artistFetcher struct {
-	run      *runner
-	cache    map[string]*artistLookup
-	order    []string
-	profiles []artistProfile
+	run     *runner
+	cache   map[string]*artistLookup
+	order   []string
+	results []artistLookup
 }
 
-// fillArtists resolves every credited artist once, writes the profile file,
-// and returns a one-line summary. It never changes a music file.
-func (r *runner) fillArtists(tracks []indexTrack, path string, apply bool) string {
+// fillArtists resolves every credited artist once and merges the answers into
+// the existing profile file. Artists outside this run, and lookups that failed
+// or stayed ambiguous, keep their earlier profiles: a partial run must never
+// look like a complete replacement of the listener's saved data. It never
+// changes a music file.
+func (r *runner) fillArtists(tracks []indexTrack, path string, apply bool) (string, error) {
+	existing, err := readArtistProfiles(path)
+	if err != nil {
+		return "", err
+	}
 	f := &artistFetcher{run: r, cache: map[string]*artistLookup{}}
 	seen := map[string]bool{}
 	for _, t := range tracks {
@@ -95,22 +102,25 @@ func (r *runner) fillArtists(tracks []indexTrack, path string, apply bool) strin
 		}
 	}
 
-	sort.Slice(f.profiles, func(i, j int) bool { return f.profiles[i].Name < f.profiles[j].Name })
 	r.manifest.Artists = f.audits()
-
-	file := artistProfilesFile{Version: artistProfilesVersion, Profiles: f.profiles}
-	if apply {
+	merged, kept := mergeArtistProfiles(existing, f.results)
+	unchanged := len(existing) > 0 && len(merged) == len(existing) && kept == len(existing)
+	file := artistProfilesFile{Version: artistProfilesVersion, Profiles: merged}
+	if apply && unchanged {
+		fmt.Printf("artist profiles unchanged: %s\n", path)
+	} else if apply {
 		if err := writeJSONAtomic(path, file); err != nil {
-			fmt.Fprintf(os.Stderr, "artist profiles: %v\n", err)
-			return fmt.Sprintf("artists: %d profiles; writing %s failed", len(f.profiles), path)
+			return "", fmt.Errorf("write artist profiles %s: %w", path, err)
 		}
 		fmt.Printf("artist profiles written: %s\n", path)
+	} else if !unchanged {
+		fmt.Printf("artist profiles would be written: %s (%d)\n", path, len(merged))
 	} else {
-		fmt.Printf("artist profiles would be written: %s (%d)\n", path, len(f.profiles))
+		fmt.Printf("artist profiles would stay unchanged: %s\n", path)
 	}
 
 	var resolved, partial, ambiguous, missing int
-	for _, profile := range f.profiles {
+	for _, profile := range merged {
 		switch {
 		case profile.Ambiguous:
 			ambiguous++
@@ -122,8 +132,81 @@ func (r *runner) fillArtists(tracks []indexTrack, path string, apply bool) strin
 			resolved++
 		}
 	}
-	return fmt.Sprintf("artists: %d profiles · resolved %d · partial %d · ambiguous %d · missing %d",
-		len(f.profiles), resolved, partial, ambiguous, missing)
+	summary := fmt.Sprintf("artists: %d profiles · resolved %d · partial %d · ambiguous %d · missing %d",
+		len(merged), resolved, partial, ambiguous, missing)
+	if kept > 0 {
+		summary += fmt.Sprintf(" · kept %d from earlier", kept)
+	}
+	return summary, nil
+}
+
+// readArtistProfiles loads the last complete file. A missing file is the only
+// safe empty starting point; an unreadable or unsupported file is an error
+// because replacing it with this run's partial list could destroy facts.
+func readArtistProfiles(path string) ([]artistProfile, error) {
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read existing artist profiles %s: %w", path, err)
+	}
+	var file artistProfilesFile
+	if err := json.Unmarshal(raw, &file); err != nil {
+		return nil, fmt.Errorf("existing artist profiles %s are unreadable; refusing to replace them: %w", path, err)
+	}
+	if file.Version != artistProfilesVersion {
+		return nil, fmt.Errorf("existing artist profiles %s have unsupported version %d; refusing to replace them", path, file.Version)
+	}
+	return file.Profiles, nil
+}
+
+// mergeArtistProfiles starts from every saved profile and only lets a usable
+// answer update the artist it names. kept counts old profiles that were not
+// successfully refreshed, including artists absent from this run.
+func mergeArtistProfiles(existing []artistProfile, current []artistLookup) (merged []artistProfile, kept int) {
+	merged = append([]artistProfile(nil), existing...)
+	index := make(map[string]int, len(merged))
+	for i, profile := range merged {
+		key := normText(profile.Name)
+		if key == "" {
+			continue
+		}
+		if _, exists := index[key]; !exists {
+			index[key] = i
+		}
+	}
+	refreshed := make(map[string]bool)
+	for _, result := range current {
+		fresh := result.Profile
+		key := normText(fresh.Name)
+		if key == "" {
+			continue
+		}
+		i, ok := index[key]
+		if !ok {
+			index[key] = len(merged)
+			merged = append(merged, fresh)
+			continue
+		}
+		// A failed, missing, ambiguous or incomplete answer has no authority
+		// to change an old profile. In particular, do not mix facts from a
+		// partial Wikidata answer into a profile whose single sourceUrl still
+		// points at an earlier answer.
+		if result.Audit.Status != "resolved" || fresh.Ambiguous || fresh.SourceURL == "" ||
+			fresh.Biography == "" || fresh.Born == "" || fresh.Country == "" {
+			continue
+		}
+		merged[i] = fresh
+		refreshed[key] = true
+	}
+	for _, profile := range existing {
+		if key := normText(profile.Name); key != "" && !refreshed[key] {
+			kept++
+		}
+	}
+	sort.Slice(merged, func(i, j int) bool { return merged[i].Name < merged[j].Name })
+	return merged, kept
 }
 
 func (f *artistFetcher) lookup(name string) {
@@ -134,7 +217,7 @@ func (f *artistFetcher) lookup(name string) {
 	found := f.resolve(name)
 	f.cache[key] = found
 	f.order = append(f.order, name)
-	f.profiles = append(f.profiles, found.Profile)
+	f.results = append(f.results, *found)
 }
 
 func (f *artistFetcher) audits() []artistAudit {

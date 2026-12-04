@@ -298,9 +298,7 @@ func (a *app) lyricHitRow(c *ui.Context, i int, hit *lyricHit) {
 		}
 	})
 	if row.Clicked() {
-		a.pl.PlayQueue([]music.Track{*tr}, 0)
-		a.nowPlaying = true
-		a.npPane = paneLyrics
+		a.playSuggestedTrack(*tr, true, hit.at)
 	}
 }
 

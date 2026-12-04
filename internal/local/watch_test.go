@@ -2,6 +2,7 @@ package local
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -16,6 +17,7 @@ type testFolderWatcher struct {
 	events chan []mygo.FileEvent
 	closed chan struct{}
 	once   sync.Once
+	err    error
 }
 
 func newTestFolderWatcher() *testFolderWatcher {
@@ -23,6 +25,9 @@ func newTestFolderWatcher() *testFolderWatcher {
 }
 
 func (w *testFolderWatcher) Next(ctx context.Context) ([]mygo.FileEvent, error) {
+	if w.err != nil {
+		return nil, w.err
+	}
 	select {
 	case events := <-w.events:
 		return events, nil
@@ -94,6 +99,85 @@ func TestWatchedFolderFindsNewTrack(t *testing.T) {
 	case <-watcher.closed:
 	case <-time.After(5 * time.Second):
 		t.Fatal("removing a folder did not close its watch")
+	}
+}
+
+// A watcher that ends when its root disappears is rebuilt while the folder is
+// still configured, and the reconnect schedules a catch-up scan.
+func TestWatchedFolderReconnectsAndCatchesUp(t *testing.T) {
+	folder := t.TempDir()
+	s := New(t.TempDir())
+	defer s.Close()
+
+	oldStart, oldRescan := startFolderWatch, rescanForWatch
+	defer func() { startFolderWatch, rescanForWatch = oldStart, oldRescan }()
+	first := newTestFolderWatcher()
+	first.err = io.EOF
+	second := newTestFolderWatcher()
+	var calls atomic.Int32
+	startFolderWatch = func(context.Context, string) (folderWatcher, error) {
+		if calls.Add(1) == 1 {
+			return first, nil
+		}
+		return second, nil
+	}
+	scans := make(chan struct{}, 4)
+	rescanForWatch = func(*Source) { scans <- struct{}{} }
+
+	s.WatchFolders([]string{folder})
+	select {
+	case <-first.closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first watcher did not end")
+	}
+	select {
+	case <-scans:
+	case <-time.After(5 * time.Second):
+		t.Fatal("reconnect did not schedule a catch-up scan")
+	}
+
+	s.RemoveFolder(folder)
+	select {
+	case <-second.closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("removing the folder did not close the reconnect")
+	}
+	time.Sleep(2 * watchRetryMin)
+	if got := len(s.watch.folders); got != 0 {
+		t.Fatalf("removed folder was resurrected: %d entries", got)
+	}
+}
+
+// A missing root at startup is retried too; creating it later does not require
+// a manual rescan to make watching resume.
+func TestMissingFolderWatchStartsWhenRootAppears(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "later")
+	s := New(t.TempDir())
+	defer s.Close()
+
+	oldStart := startFolderWatch
+	defer func() { startFolderWatch = oldStart }()
+	var calls atomic.Int32
+	ready := make(chan struct{}, 1)
+	watcher := newTestFolderWatcher()
+	startFolderWatch = func(context.Context, string) (folderWatcher, error) {
+		if calls.Add(1) == 1 {
+			return nil, os.ErrNotExist
+		}
+		select {
+		case ready <- struct{}{}:
+		default:
+		}
+		return watcher, nil
+	}
+	s.WatchFolders([]string{root})
+	select {
+	case <-ready:
+	case <-time.After(5 * time.Second):
+		t.Fatal("missing folder was not retried")
+	}
+	if err := os.Mkdir(root, 0o755); err != nil {
+		t.Fatal(err)
 	}
 }
 
