@@ -5,6 +5,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -327,6 +328,9 @@ func (a *app) desktopLyricsPreview(c *ui.Context, p palette) {
 	s := &a.settings
 	work := workAreaBand()
 	size := lyricSize(work.W, s.DesktopLyricsSize)
+	if s.DesktopLyricsFontSize > 0 {
+		size = float32(s.DesktopLyricsFontSize)
+	}
 	w, h := desktopLyricsBox(work, size)
 	_, look := placeLyrics(work, w, h, bandRect{}, false, s.DesktopLyricsPlace, wallpaperLook)
 	ink := inkOn(look, s.DesktopLyricsColor)
@@ -353,7 +357,7 @@ func (a *app) desktopLyricsPreview(c *ui.Context, p palette) {
 			if r.alpha < 1 {
 				color = color.Alpha(r.alpha)
 			}
-			ui.Text(c, r.text).FontSize(textSize).FontWeight(750).Lang(r.lang).
+			ui.Text(c, r.text).FontSize(textSize).FontWeight(750).Font(s.DesktopLyricsFont).Lang(r.lang).
 				TextColor(color).SingleLine().MaxWidth(420).Ellipsis("…").TextAlign(ui.Center).
 				TextShadow(0, textSize*0.06, textSize*0.16, ink.Halo.Alpha(r.alpha))
 		}
@@ -376,6 +380,9 @@ func (a *app) desktopLyricsPreview(c *ui.Context, p palette) {
 	case "large":
 		sizeName = T("Large")
 	}
+	if s.DesktopLyricsFontSize > 0 {
+		sizeName = Tf("%d px", s.DesktopLyricsFontSize)
+	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(0, 16, 14, 16).Children(func() {
 		ui.Text(c, T("Preview")).FontSize(typeMicro).FontWeight(weightSemibold).TextColor(p.muted)
 		ui.Box(c).Size(3, 3).Radius(1.5).Background(p.faint)
@@ -383,6 +390,22 @@ func (a *app) desktopLyricsPreview(c *ui.Context, p palette) {
 		ui.Text(c, "·").FontSize(typeMicro).TextColor(p.faint)
 		ui.Text(c, sizeName).FontSize(typeMicro).TextColor(p.faint)
 	})
+}
+
+// desktopLyricsFonts are the families the words on the desktop may take: the
+// interface's first, then the system's, asked for once.
+var (
+	fontsOnce  sync.Once
+	fontsNames []string
+)
+
+func desktopLyricsFonts() []string {
+	fontsOnce.Do(func() {
+		for _, f := range ui.FontFamilies() {
+			fontsNames = append(fontsNames, f.Name)
+		}
+	})
+	return append([]string{T("Interface Font")}, fontsNames...)
 }
 
 // previewLyricRows picks the same three rows the desktop window would show,
@@ -539,7 +562,7 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 				a.refreshTray()
 			}
 		})
-		row(T("Where"), T("Automatic puts the words where your wallpaper leaves them clearest, clear of this window"), func() {
+		row(T("Where"), T("Automatic puts the words where your wallpaper leaves them clearest, clear of this window. Drag the words themselves to put them anywhere."), func() {
 			places := []struct{ id, label string }{
 				{"", T("Automatic")},
 				{"bottom", T("Bottom")},
@@ -554,13 +577,24 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 					at = i
 				}
 			}
+			// A corner dragged by hand is no preset either: say so here, and
+			// let choosing a place give up the corner.
+			offset := 0
+			if s.DesktopLyricsCustom {
+				labels, at, offset = append([]string{T("Moved by hand")}, labels...), 0, 1
+			}
 			if i, ok := choice(c, "desktop-lyrics-place", T("Where"), labels, at); ok {
-				s.DesktopLyricsPlace = places[i].id
+				if offset == 1 && i == 0 {
+					return
+				}
+				s.DesktopLyricsPlace = places[i-offset].id
+				// A place chosen here forgets where it was dragged to.
+				s.DesktopLyricsCustom = false
 				a.changed()
 				a.refreshTray()
 			}
 		})
-		row(T("Size"), T("Automatic sizes them to this screen's width"), func() {
+		row(T("Size"), T("Automatic sizes them to this screen's width; choosing a size here forgets one set by hand."), func() {
 			sizes := []struct{ id, label string }{
 				{"", T("Automatic")},
 				{"small", T("Small")},
@@ -573,10 +607,74 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 					at = i
 				}
 			}
+			// A size set with the arrows is no preset: say so here, and let
+			// choosing a preset go back to one.
+			offset := 0
+			if s.DesktopLyricsFontSize > 0 {
+				labels, at, offset = append([]string{T("Manual")}, labels...), 0, 1
+			}
 			if i, ok := choice(c, "desktop-lyrics-size", T("Size"), labels, at); ok {
-				s.DesktopLyricsSize = sizes[i].id
+				if offset == 1 && i == 0 {
+					return
+				}
+				s.DesktopLyricsSize = sizes[i-offset].id
+				s.DesktopLyricsFontSize = 0
 				a.changed()
 			}
+		})
+		row(T("Font"), T("The typeface of the words on the desktop."), func() {
+			names := desktopLyricsFonts()
+			chosen := s.DesktopLyricsFont
+			if chosen == "" {
+				chosen = T("Interface Font")
+			}
+			if ui.Select(c.Key("desktop-lyrics-font"), &chosen, names).Label(T("Font")).Width(170).Changed() {
+				s.DesktopLyricsFont = chosen
+				if chosen == T("Interface Font") {
+					s.DesktopLyricsFont = ""
+				}
+				a.changed()
+			}
+		})
+		row(T("Font Size"), T("The size of the line sung on the desktop, set by hand with the arrows."), func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				step := func(key, sign, tip string, by int) {
+					b := ui.ButtonBase(c.Key(key)).Padding(4, 10).Radius(8).FocusRing(false).Label(sign).Tooltip(tip)
+					fg := p.muted
+					if b.Hovered() {
+						fg = white.Alpha(0.85)
+					}
+					b.TextColor(fg)
+					b.Children(func() { ui.Text(c, sign).FontSize(14).TextColor(fg) })
+					if b.Clicked() {
+						base := s.DesktopLyricsFontSize
+						if base <= 0 {
+							base = int(lyricSize(workAreaBand().W, s.DesktopLyricsSize))
+						}
+						s.DesktopLyricsFontSize = min(max(base+by, 14), 96)
+						a.changed()
+					}
+				}
+				step("desktop-lyrics-smaller", "−", T("Smaller"), -2)
+				size := s.DesktopLyricsFontSize
+				if size <= 0 {
+					size = int(lyricSize(workAreaBand().W, s.DesktopLyricsSize))
+				}
+				ui.Textf(c, "%d", size).FontSize(12).FontFeatures("tnum")
+				step("desktop-lyrics-larger", "+", T("Larger"), 2)
+				auto := ui.ButtonBase(c.Key("desktop-lyrics-auto-size")).Padding(4, 8).Radius(8).FocusRing(false).
+					Label(T("Automatic")).Tooltip(T("Automatic sizes them to this screen's width; choosing a size here forgets one set by hand."))
+				fg := p.muted
+				if auto.Hovered() {
+					fg = white.Alpha(0.85)
+				}
+				auto.TextColor(fg)
+				auto.Children(func() { ui.Text(c, T("Automatic")).FontSize(typeCaption).TextColor(fg) })
+				if auto.Clicked() {
+					s.DesktopLyricsFontSize = 0
+					a.changed()
+				}
+			})
 		})
 		row(T("Color"), T("Automatic reads your wallpaper and picks the ink that stands out on it"), func() {
 			colors := []struct{ id, label string }{

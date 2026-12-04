@@ -52,6 +52,19 @@ type settings struct {
 	// DesktopLyricsColor is "light", "dark", or "" for the screen's own,
 	// which reads the wallpaper behind them.
 	DesktopLyricsColor string `json:"desktopLyricsColor,omitempty"`
+	// DesktopLyricsFont is the family of the words, or "" for the interface's.
+	DesktopLyricsFont string `json:"desktopLyricsFont,omitempty"`
+	// DesktopLyricsFontSize is the size of the line sung in the screen's
+	// pixels, or 0 for the size its width asks for.
+	DesktopLyricsFontSize int `json:"desktopLyricsFontSize,omitempty"`
+	// DesktopLyricsCustom says the listener put the window where they want
+	// it, at DesktopLyricsX and DesktopLyricsY, rather than where the screen
+	// asks.
+	DesktopLyricsCustom bool `json:"desktopLyricsCustom,omitempty"`
+	// DesktopLyricsX and DesktopLyricsY are the window's top left corner,
+	// while custom.
+	DesktopLyricsX int `json:"desktopLyricsX,omitempty"`
+	DesktopLyricsY int `json:"desktopLyricsY,omitempty"`
 	// Quality is what's asked of sources: standard, high or lossless. A source
 	// may ignore it.
 	Quality string `json:"quality"`

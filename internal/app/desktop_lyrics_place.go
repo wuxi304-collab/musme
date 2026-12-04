@@ -132,12 +132,12 @@ func inkOn(look bandLook, want string) lyricInk {
 	light := lyricInk{
 		Ink:   ui.RGB(255, 255, 255),
 		Halo:  ui.RGBA(0, 0, 0, 0.62),
-		Plate: ui.RGBA(0, 0, 0, 0.45),
+		Plate: ui.RGBA(0, 0, 0, 0.60),
 	}
 	dark := lyricInk{
 		Ink:   ui.RGB(0x14, 0x16, 0x1a),
 		Halo:  ui.RGBA(255, 255, 255, 0.72),
-		Plate: ui.RGBA(255, 255, 255, 0.55),
+		Plate: ui.RGBA(255, 255, 255, 0.72),
 	}
 	switch want {
 	case "light":
@@ -158,6 +158,15 @@ func inkOn(look bandLook, want string) lyricInk {
 		return light
 	}
 	return dark
+}
+
+// placedBand is a band at the corner the listener dragged the window to, held
+// within the work area: a window put on a screen that is gone, or half past
+// an edge, comes back to where it can be read.
+func placedBand(work bandRect, x, y, w, h int) bandRect {
+	x = min(max(x, work.X), max(work.X, work.X+work.W-w))
+	y = min(max(y, work.Y), max(work.Y, work.Y+work.H-h))
+	return bandRect{X: x, Y: y, W: w, H: h}
 }
 
 // lyricSize is how large desktop words are at first: a share of the work

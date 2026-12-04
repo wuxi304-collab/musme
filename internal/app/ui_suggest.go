@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"musme/internal/local"
 )
 
 // suggestDelay is how long typing pauses before suggestions are asked for.
@@ -167,6 +169,7 @@ func (a *app) searchField(c *ui.Context) {
 			// The query first, which Enter searches as typed.
 			option("query", Tf("Search for “%s”", q), 500)
 			if s.query == q {
+				isLocal := a.library != nil && a.library.id == local.ID
 				// The lyrics index lands after the first keystrokes, so the
 				// lines are taken again here once it is ready.
 				if len(s.local.lyrics) == 0 && len(q) >= lyricSearchMinChars && a.lyricSearch.ready {
@@ -206,6 +209,18 @@ func (a *app) searchField(c *ui.Context) {
 						hit := local.lyrics[i]
 						optionDetail("local-lyric:"+strconv.Itoa(i), hit.line, hit.track.Name+" · "+hit.track.ArtistNames(), 400)
 					}
+				}
+				// Nothing in the library, and the source with no suggestions
+				// of its own: say so under the search, rather than leave a
+				// popup that only repeats the query.
+				if isLocal && len(s.items) == 0 && len(local.tracks) == 0 && len(local.albums) == 0 &&
+					len(local.artists) == 0 && len(local.lyrics) == 0 {
+					divider()
+					hint := T("Nothing found")
+					if len([]rune(q)) >= lyricSearchMinChars && !a.lyricSearch.ready {
+						hint = T("Searching…")
+					}
+					ui.Text(c, hint).FontSize(12).TextColor(p.muted).Padding(6, 8)
 				}
 			}
 			if s.query == q && len(s.items) > 0 {

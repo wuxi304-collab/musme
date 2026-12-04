@@ -126,6 +126,41 @@ func TestLyricTypeFits(t *testing.T) {
 	}
 }
 
+// A dragged band keeps its corner, and one dropped past an edge comes back
+// where it can still be read.
+func TestPlacedBandStaysInTheWorkArea(t *testing.T) {
+	work := bandRect{X: 0, Y: 0, W: 1000, H: 800}
+	if got := placedBand(work, 120, 540, 400, 100); got.X != 120 || got.Y != 540 || got.W != 400 || got.H != 100 {
+		t.Fatalf("a band inside took %+v", got)
+	}
+	if got := placedBand(work, 900, 900, 400, 100); got.X != 600 || got.Y != 700 {
+		t.Fatalf("a band past the corner took %d,%d, want 600,700", got.X, got.Y)
+	}
+	if got := placedBand(work, -50, -20, 400, 100); got.X != 0 || got.Y != 0 {
+		t.Fatalf("a band past the origin took %d,%d, want 0,0", got.X, got.Y)
+	}
+	// A monitor left of the primary has negative coordinates; its own work
+	// area is the bound, not the primary's origin.
+	left := bandRect{X: -1920, Y: -120, W: 1920, H: 1040}
+	if got := placedBand(left, -1900, 40, 400, 100); got.X != -1900 || got.Y != 40 {
+		t.Fatalf("a band on the left display took %d,%d, want -1900,40", got.X, got.Y)
+	}
+	if got := placedBand(left, -100, 2000, 400, 100); got.X != -400 || got.Y != 820 {
+		t.Fatalf("a band past the left display's edges took %d,%d, want -400,820", got.X, got.Y)
+	}
+}
+
+// The lyrics box never asks to be wider than the narrow display it is on.
+func TestDesktopLyricsBoxFitsANarrowWorkArea(t *testing.T) {
+	for _, width := range []int{320, 640, 1024} {
+		work := bandRect{W: width, H: 480}
+		w, _ := desktopLyricsBox(work, 30)
+		if w > width {
+			t.Fatalf("a %d-wide work area got a %d-wide lyrics box", width, w)
+		}
+	}
+}
+
 // Desktop lyrics ask for no frame while the line sung stays the same: they
 // are text on a desktop, not an animation.
 func TestDesktopLyricsFrameBudget(t *testing.T) {

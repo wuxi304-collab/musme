@@ -272,13 +272,30 @@ func (a *app) lyricHitRow(c *ui.Context, i int, hit *lyricHit) {
 	row := ui.ButtonBase(c.Key(i)).Height(58).PaddingX(10).Gap(14).Radius(radiusPanel).
 		AlignItems(ui.Center).FocusRing(false).Label(hit.line)
 	row.ContextMenu(a.songItems(tr, ""))
+	playing := sameTrack(a.pl.Current(), tr)
+	hovered := row.Hovered()
+	bg := ui.Transparent
+	switch {
+	case playing:
+		bg = p.accent.Alpha(0.09)
+	case hovered:
+		bg = p.hover
+	}
+	row.Background(row.AnimateColor("bg", bg, motionHover))
 	row.Children(func() {
+		if playing {
+			ui.Box(c).Absolute().Left(2).Top(20).Size(3, 18).Radius(2).Background(p.accent)
+		}
 		a.cover(c, tr.Album.ImageURL, 96, 42, 7)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 			ui.Text(c, hit.line).FontSize(typeBody).FontWeight(weightMedium).SingleLine()
 			ui.Text(c, tr.Name+" · "+tr.ArtistNames()).FontSize(typeCaption).TextColor(p.muted).SingleLine()
 		})
-		ui.Text(c, clock(hit.at)).FontSize(typeCaption).FontFeatures("tnum").TextColor(p.muted)
+		if hovered && !playing {
+			ui.Icon(c, iconPlay).Size(13, 13).TextColor(p.text)
+		} else {
+			ui.Text(c, clock(hit.at)).FontSize(typeCaption).FontFeatures("tnum").TextColor(p.muted)
+		}
 	})
 	if row.Clicked() {
 		a.pl.PlayQueue([]music.Track{*tr}, 0)

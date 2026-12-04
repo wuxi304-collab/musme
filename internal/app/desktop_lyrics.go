@@ -28,6 +28,17 @@ type desktopLyrics struct {
 
 	lineKey string    // the track and line shown last, for the fade a new line arrives with
 	lineAt  time.Time // when that line changed; zero before the first frame
+
+	// region is the part of the window that takes the mouse, where the
+	// words are: a drag there moves the window, and the rest of it stays a
+	// hole in the desktop. gotMouse says region is set; mouse says the
+	// window has stopped letting the mouse through, which it did until the
+	// first words were drawn.
+	region   mygo.Rectangle
+	gotMouse bool
+	mouse    bool
+	// saveTimer waits for a drag to settle before keeping where it ended.
+	saveTimer *time.Timer
 }
 
 // newDesktopLyrics makes the window, hidden, where the screen puts it.
@@ -42,6 +53,7 @@ func newDesktopLyrics(a *app) *desktopLyrics {
 		Transparent:   true,
 		DisableShadow: true,
 		DisableResize: true,
+		SkipTaskbar:   true,
 		X:             d.band.X,
 		Y:             d.band.Y,
 		Width:         d.band.W,
@@ -49,12 +61,16 @@ func newDesktopLyrics(a *app) *desktopLyrics {
 		Content:       ui.View(d.view),
 	})
 	// Above other apps, whatever they are, and on every Space of macOS: the
-	// words are of the music, not of the window they were started from.
+	// words are of the music, not of the window they were started from. The
+	// window is made without a taskbar button above, as it is an overlay of
+	// the desktop rather than a second window to switch to.
 	d.win.SetAlwaysOnTop(true)
 	d.win.SetVisibleOnAllWorkspaces(true)
-	d.win.SetSkipTaskbar(true)
 	// Clicks go through to what is under it: the words are read, not used.
+	// The words themselves take the mouse once they show, so a drag moves
+	// the window (takeMouse).
 	d.win.SetIgnoreMouseEvents(true)
+	d.win.OnMove(func() { d.moved() })
 	d.win.OnClose(func(e *mygo.CloseEvent) {
 		if !a.quitting {
 			e.PreventDefault()
@@ -69,16 +85,37 @@ func newDesktopLyrics(a *app) *desktopLyrics {
 // leaves it where it is while nothing of that changed.
 func (d *desktopLyrics) place() {
 	work := workAreaBand()
+	if d.a.settings.DesktopLyricsCustom {
+		// The corner may be on another monitor, including one left of the
+		// primary whose coordinates are negative: clamp it to the display it
+		// was left on, not to the primary's work area.
+		if display := mygo.Screen.DisplayNearestPoint(mygo.Point{X: d.a.settings.DesktopLyricsX, Y: d.a.settings.DesktopLyricsY}); display.WorkArea.Width > 0 && display.WorkArea.Height > 0 {
+			work = bandRect{X: display.WorkArea.X, Y: display.WorkArea.Y, W: display.WorkArea.Width, H: display.WorkArea.Height}
+		}
+	}
 	size := lyricSize(work.W, d.a.settings.DesktopLyricsSize)
+	if n := d.a.settings.DesktopLyricsFontSize; n > 0 {
+		size = float32(n)
+	}
 	avoid, hasAvoid := d.a.lyricsAvoid()
-	key := fmt.Sprintf("%d,%d,%d,%d|%s|%v|%s|%s|%s", work.X, work.Y, work.W, work.H,
-		avoidKey(avoid, hasAvoid), size, d.a.settings.DesktopLyricsPlace, d.a.settings.DesktopLyricsColor, d.a.settings.DesktopLyricsSize)
+	key := fmt.Sprintf("%d,%d,%d,%d|%s|%v|%s|%s|%s|%d|%v|%d,%d", work.X, work.Y, work.W, work.H,
+		avoidKey(avoid, hasAvoid), size, d.a.settings.DesktopLyricsPlace, d.a.settings.DesktopLyricsColor, d.a.settings.DesktopLyricsSize,
+		d.a.settings.DesktopLyricsFontSize, d.a.settings.DesktopLyricsCustom, d.a.settings.DesktopLyricsX, d.a.settings.DesktopLyricsY)
 	if key == d.key && d.band.W > 0 {
 		return
 	}
 	d.key = key
 	w, h := desktopLyricsBox(work, size)
-	band, look := placeLyrics(work, w, h, avoid, hasAvoid, d.a.settings.DesktopLyricsPlace, wallpaperLook)
+	var band bandRect
+	var look bandLook
+	if d.a.settings.DesktopLyricsCustom {
+		// The listener put it there: keep that corner, within the work area,
+		// and read the wallpaper behind it for the ink.
+		band = placedBand(work, d.a.settings.DesktopLyricsX, d.a.settings.DesktopLyricsY, w, h)
+		look = wallpaperLook(band)
+	} else {
+		band, look = placeLyrics(work, w, h, avoid, hasAvoid, d.a.settings.DesktopLyricsPlace, wallpaperLook)
+	}
 	d.band = band
 	d.ink = inkOn(look, d.a.settings.DesktopLyricsColor)
 	d.size = size
@@ -177,7 +214,9 @@ func (a *app) lyricsAvoid() (bandRect, bool) {
 // translation take.
 func desktopLyricsBox(work bandRect, size float32) (w, h int) {
 	w = min(int(float64(work.W)*0.72), 1600)
-	w = max(w, 480)
+	// A narrow display keeps its margins; asking for at least 480 DIPs would
+	// make every placed band wider than the screen.
+	w = max(w, min(480, work.W-2*desktopLyricsEdge(work)))
 	gap := int(size * 0.20)
 	h = int(size*1.30) + int(size*0.56*1.30) + int(size*0.48*1.30) + 2*gap + 28
 	return w, h
@@ -270,6 +309,7 @@ func (d *desktopLyrics) view(c *ui.Context) {
 				d.line(c, r, arrive, width, pill)
 			}
 		})
+		d.takeMouse(c, plate)
 	})
 }
 
@@ -293,6 +333,7 @@ func (d *desktopLyrics) placeholder(c *ui.Context, tr *music.Track, loaded bool)
 			d.plainLine(c, tr.ArtistNames(), d.size*0.48, 600, 0.72, width)
 			d.plainLine(c, hint, d.size*0.44, 600, 0.5, width)
 		})
+		d.takeMouse(c, plate)
 	})
 }
 
@@ -304,10 +345,72 @@ func (d *desktopLyrics) plainLine(c *ui.Context, text string, size float32, weig
 		return
 	}
 	ink, halo := d.ink.Ink.Alpha(alpha), d.ink.Halo.Alpha(alpha)
-	ui.Text(c, text).FontSize(size).FontWeight(weight).TextColor(ink).
+	ui.Text(c, text).FontSize(size).FontWeight(weight).Font(d.font()).TextColor(ink).
 		SingleLine().MaxWidth(width-2*desktopLyricsPillPad).Ellipsis("…").
 		TextShadow(0, size*0.06, size*0.16, halo)
 }
+
+// takeMouse makes the plate the window's handle: a drag moves the window, and
+// the mouse goes through everywhere else, as the words are read, not used.
+// The words take the mouse through an input region, so the rest of the window
+// stays a hole in the desktop.
+func (d *desktopLyrics) takeMouse(c *ui.Context, plate ui.Element) {
+	plate.DragWindow()
+	// A double click on the words brings the music back: the overlay is for
+	// reading, and the window it belongs to is where it is changed.
+	if plate.WindowDoubleClicked() {
+		d.a.showMain()
+	}
+	plate.Cursor(ui.CursorGrab)
+	if d.win == nil {
+		return
+	}
+	b := plate.Bounds()
+	if b.W <= 0 || b.H <= 0 {
+		// The plate has not been laid out yet: ask for the frame that says
+		// where it is.
+		c.AnimationFrame()
+		return
+	}
+	region := mygo.Rectangle{X: max(int(b.X)-4, 0), Y: max(int(b.Y)-4, 0), Width: int(b.W) + 8, Height: int(b.H) + 8}
+	if d.gotMouse && region == d.region {
+		return
+	}
+	d.region, d.gotMouse = region, true
+	d.win.SetInputRegion([]mygo.Rectangle{region})
+	if !d.mouse {
+		d.mouse = true
+		d.win.SetIgnoreMouseEvents(false)
+	}
+	// Bounds come from the frame before: another one settles the region on
+	// the words as they are now.
+	c.AnimationFrame()
+}
+
+// moved keeps where the listener dragged the window, once the drag settles, so
+// the words show there again next time.
+func (d *desktopLyrics) moved() {
+	if d.win == nil || !d.shown {
+		return
+	}
+	b := d.win.Bounds()
+	if b.X == d.band.X && b.Y == d.band.Y {
+		return
+	}
+	d.band.X, d.band.Y = b.X, b.Y
+	s := &d.a.settings
+	s.DesktopLyricsCustom = true
+	s.DesktopLyricsX, s.DesktopLyricsY = b.X, b.Y
+	if d.saveTimer != nil {
+		d.saveTimer.Stop()
+	}
+	d.saveTimer = time.AfterFunc(350*time.Millisecond, func() {
+		d.a.post(func() { d.a.settings.save() })
+	})
+}
+
+// font is the family the words take.
+func (d *desktopLyrics) font() string { return d.a.settings.DesktopLyricsFont }
 
 // plateBackground is the wash behind the words. The wallpaper's own answer is
 // used when it gave one; otherwise a scrim guarantees the contrast of the ink,
@@ -317,9 +420,9 @@ func (d *desktopLyrics) plateBackground() ui.Color {
 		return d.ink.Plate
 	}
 	if colorLuminance(d.ink.Ink) > 0.6 {
-		return ui.RGBA(18, 18, 20, 0.42)
+		return ui.RGBA(18, 18, 20, 0.60)
 	}
-	return ui.RGBA(255, 255, 255, 0.6)
+	return ui.RGBA(255, 255, 255, 0.72)
 }
 
 const desktopLyricsPillPad = float32(18)
@@ -331,7 +434,7 @@ func (d *desktopLyrics) measure(c *ui.Context, r lyricRow, width float32) float3
 		return 0
 	}
 	base := d.size * r.scale
-	measured, _ := c.MeasureText(0, ui.Span{Text: r.text, Size: base, Weight: 750})
+	measured, _ := c.MeasureText(0, ui.Span{Text: r.text, Font: d.font(), Size: base, Weight: 750})
 	if size := fitLine(base, measured, width); size < base {
 		return measured * size / base
 	}
@@ -346,13 +449,13 @@ func (d *desktopLyrics) line(c *ui.Context, r lyricRow, arrive, width, pill floa
 		return
 	}
 	base := d.size * r.scale
-	measured, _ := c.MeasureText(0, ui.Span{Text: r.text, Size: base, Weight: 750})
+	measured, _ := c.MeasureText(0, ui.Span{Text: r.text, Font: d.font(), Size: base, Weight: 750})
 	size := fitLine(base, measured, width)
 	ink, halo := d.ink.Ink, d.ink.Halo
 	if r.alpha < 1 {
 		ink, halo = ink.Alpha(r.alpha), halo.Alpha(r.alpha)
 	}
-	text := ui.Text(c, r.text).FontSize(size).FontWeight(750).Lang(r.lang).TextColor(ink).
+	text := ui.Text(c, r.text).FontSize(size).FontWeight(750).Font(d.font()).Lang(r.lang).TextColor(ink).
 		SingleLine().MaxWidth(width - 2*desktopLyricsPillPad).Ellipsis("…")
 	if pill > 0 {
 		text.MaxWidth(pill - 2*desktopLyricsPillPad)
