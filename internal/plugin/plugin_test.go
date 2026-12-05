@@ -30,6 +30,18 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, "the reason it stopped")
 		os.Exit(1)
 	}
+	if os.Getenv(musicDLBridgeEnv) != "" {
+		var req map[string]any
+		if err := json.NewDecoder(os.Stdin).Decode(&req); err != nil {
+			os.Exit(2)
+		}
+		if req["cookie"] != "secret-cookie" || req["action"] != "search" || req["query"] != "hello" {
+			fmt.Println(`{"error":{"code":"setup","message":"unexpected request"}}`)
+			return
+		}
+		fmt.Println(`{"tracks":[{"id":"123","name":"Bridge Song","artists":[{"name":"Singer"}],"album":{"id":"al","name":"Album"},"duration":201000}],"more":false}`)
+		return
+	}
 	if os.Getenv(echoEnv) != "" {
 		sc := bufio.NewScanner(os.Stdin)
 		for sc.Scan() {
