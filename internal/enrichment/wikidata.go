@@ -249,11 +249,6 @@ func artistWikidataQID(ctx context.Context, client HTTPDoer, wikidataBase, music
 		if !wikidataQIDPattern.MatchString(qid) {
 			return "", invalidProviderResponse(provider, errors.New("invalid artist Wikidata QID"))
 		}
-		if req.Identity.ArtistMBID != "" {
-			if err := requireArtistMBID(provider, req); err != nil {
-				return "", err
-			}
-		}
 		return qid, nil
 	}
 	if err := requireArtistMBID(provider, req); err != nil {

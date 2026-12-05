@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"musme/internal/local"
 	"musme/internal/music"
 	"rsc.io/qr"
 )
@@ -423,8 +424,13 @@ func (a *app) myPlaylists(c *ui.Context, title string, lists []music.Playlist, m
 			}
 			ui.Icon(c, arrow).Size(12, 12).TextColor(p.faint)
 		})
-		if canCreate && iconButton(c.Key("new"), iconPlus, 13, p.faint, T("New Playlist")).Size(26, 26).Radius(6).Clicked() {
-			a.newPlaylist(nil)
+		if canCreate {
+			if a.library.id == local.ID && a.local != nil && iconButton(c.Key("import-file"), iconFolder, 13, p.faint, T("Import M3U/M3U8 Playlist")).Size(26, 26).Radius(6).Clicked() {
+				a.importLocalPlaylist()
+			}
+			if iconButton(c.Key("new"), iconPlus, 13, p.faint, T("New Playlist")).Size(26, 26).Radius(6).Clicked() {
+				a.newPlaylist(nil)
+			}
 		}
 	})
 	if *collapsed {
@@ -446,7 +452,7 @@ func (a *app) myPlaylists(c *ui.Context, title string, lists []music.Playlist, m
 		})
 		switch {
 		case mine && pl.Fixed:
-		case mine && (a.can("renamePlaylist") || a.can("deletePlaylist")):
+		case mine && (a.can("renamePlaylist") || a.can("deletePlaylist") || a.canExportLocalPlaylist()):
 			b.ContextMenu(func(m *ui.Menu) { a.playlistMenu(m, pl) })
 		case !mine && a.can("savePlaylist"):
 			b.ContextMenu(func(m *ui.Menu) {
@@ -464,6 +470,14 @@ func (a *app) myPlaylists(c *ui.Context, title string, lists []music.Playlist, m
 // playlistMenu has what can be done with a playlist of the listener's, as far
 // as the source can.
 func (a *app) playlistMenu(m *ui.Menu, pl *music.Playlist) {
+	if a.canExportLocalPlaylist() {
+		if m.Item(T("Export as M3U8…")).Chosen() {
+			a.exportLocalPlaylist(pl)
+		}
+		if a.can("renamePlaylist") || a.can("deletePlaylist") {
+			m.Separator()
+		}
+	}
 	if a.can("renamePlaylist") && m.Item(T("Rename…")).Chosen() {
 		a.startRename(pl)
 	}

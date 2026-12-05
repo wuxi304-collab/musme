@@ -296,6 +296,18 @@ func TestWikidataProviderValidatesMusicBrainzRelation(t *testing.T) {
 	}
 }
 
+// A saved QID is already an exact identity and must not be rejected merely
+// because the optional MBID is empty; it also avoids a MusicBrainz round trip.
+func TestWikidataProviderSavedQIDDoesNotRequireMBID(t *testing.T) {
+	artist := wikidataTestRequest()
+	artist.Identity.ArtistMBID = ""
+	artist.Identity.ArtistQID = "Q238819"
+	qid, err := artistWikidataQID(context.Background(), nil, "", "", "test", "Wikidata", artist)
+	if err != nil || qid != "Q238819" {
+		t.Fatalf("qid=%q err=%v", qid, err)
+	}
+}
+
 // A canceled artist lookup stops resolution without contacting either provider.
 func TestWikidataProviderPreservesCancellation(t *testing.T) {
 	calls := 0

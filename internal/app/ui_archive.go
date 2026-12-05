@@ -144,18 +144,54 @@ func (a *app) portraitLayer(c *ui.Context, url string, opacity, scale float32) {
 // empty without a verified provider; the artist's source-supplied ImageURL is
 // not used as evidence of a portrait.
 func (a *app) artistPortrait(c *ui.Context, tr *music.Track) {
+	w, h := c.Size()
 	lib, page, credited, indexed := a.indexedArtist(tr)
+	id, current, hasIdentity := currentArtistIdentity(tr)
+	if credited.ID == "" {
+		credited = current
+	}
+	if !hasIdentity && credited.Name != "" {
+		id = archiveIdentity{source: tr.Source, id: "name:" + artistProfileKey(credited.Name)}
+		hasIdentity = true
+	}
+	if hasIdentity && credited.ID == "" {
+		credited.ID = id.id
+	}
+	if !indexed && lib != nil && lib.can("artist") && credited.ID != "" {
+		// Opening this view is an explicit request for the artist's archive.
+		// The old layout left a second, full-width "load music info" action
+		// beside the biography and an empty gallery.
+		if d := lib.artists[credited.ID]; d == nil || d.err == "" {
+			a.loadArtist(lib, credited.ID)
+		}
+	}
 	portraits := a.portraitsForTrack(tr)
 	cur, prev, fade := a.portraitFrame(c, tr, portraits)
 	hasPortrait := cur.URL != ""
-	ui.Column(c.Key("artist-portrait")).HeightPercent(100).Grow(1).Basis(0).MinHeight(0).Justify(ui.Center).Children(func() {
-		ui.Row(c).Grow(1).Basis(0).MinHeight(0).Gap(40).AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Width(300).Shrink(0).AlignSelf(ui.Center).Gap(14).AlignItems(ui.Center).Children(func() {
-				ui.Box(c.Key("portrait")).Size(260, 260).Radius(130).Background(ui.Hex("#292A2C")).
-					Border(1, ui.Hex("#454648")).ClipInset(0, 0, 0, 0, 130).Center().Children(func() {
+	compact := w < 900
+	portraitSize := min(240, max(132, h*0.28))
+	if compact {
+		portraitSize = 112
+	}
+	name := credited.Name
+	if indexed {
+		name = page.Artist.Name
+	}
+	if name == "" {
+		name = tr.ArtistNames()
+	}
+	if name == "" {
+		name = T("Artist")
+	}
+	root := ui.Column(c.Key("artist-portrait")).HeightPercent(100).Grow(1).Basis(0).MinHeight(0)
+	root.Children(func() {
+		ui.Row(c.Key("portrait-hero")).Shrink(0).Gap(26).AlignItems(ui.Center).Children(func() {
+			ui.Column(c).Width(portraitSize).Shrink(0).Gap(10).AlignItems(ui.Center).Children(func() {
+				ui.Box(c.Key("portrait")).Size(portraitSize, portraitSize).Radius(portraitSize/2).Background(ui.Hex("#292A2C")).
+					Border(1, white.Alpha(0.1)).ClipInset(0, 0, 0, 0, portraitSize/2).Center().Children(func() {
 					switch {
 					case !hasPortrait:
-						ui.Icon(c, iconUser).Size(54, 54).TextColor(white.Alpha(0.22))
+						ui.Icon(c, iconUser).Size(portraitSize*0.22, portraitSize*0.22).TextColor(white.Alpha(0.22))
 					default:
 						if prev.URL != "" && fade < 1 {
 							a.portraitLayer(c, prev.URL, 1, 1)
@@ -168,44 +204,58 @@ func (a *app) artistPortrait(c *ui.Context, tr *music.Track) {
 					}
 				})
 				if hasPortrait && cur.Credit != "" {
-					ui.Text(c, Tf("Photo credit: %s", cur.Credit)).FontSize(10.5).TextColor(white.Alpha(0.45)).TextAlign(ui.Center).MaxLines(2)
+					ui.Text(c, Tf("Photo credit: %s", cur.Credit)).FontSize(10.5).TextColor(white.Alpha(0.45)).TextAlign(ui.Center).MaxLines(1)
 				}
 			})
-			ui.Column(c).Grow(1).Shrink(1).Basis(0).MinWidth(0).MinHeight(0).MaxWidth(900).AlignSelf(ui.Stretch).Gap(10).Children(func() {
-				ui.Text(c, T("Artist")).FontSize(12).FontWeight(700).TextColor(cinemaCopper).LetterSpacing(0.7)
-				name := credited.Name
-				if indexed {
-					name = page.Artist.Name
-				}
-				if name == "" {
-					name = tr.ArtistNames()
-				}
-				if name == "" {
-					name = T("Artist")
-				}
-				ui.Text(c, name).FontSize(34).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.15)
-				if id, current, ok := currentArtistIdentity(tr); ok {
-					if credited.ID == "" {
-						credited = current
-					}
-					if credited.ID == "" {
-						credited.ID = id.id
-					}
+			ui.Column(c).Grow(1).Shrink(1).Basis(0).MinWidth(0).Gap(8).Children(func() {
+				ui.Text(c, T("Artist")).FontSize(11.5).FontWeight(700).TextColor(cinemaCopper).LetterSpacing(0.7)
+				ui.Text(c, name).FontSize(32).FontWeight(800).LetterSpacing(-0.6).MaxLines(1).LineHeight(1.12)
+				if hasIdentity {
 					a.ensureArtistInfo(tr, credited)
 					a.artistInfoPanel(c, id.source, credited, tr, true)
 				}
-				if !indexed || page == nil {
-					a.archiveMissing(c, T("Artist information hasn't loaded yet"), lib != nil && lib.can("artist"), func() {
-						if lib != nil {
-							a.loadArtist(lib, credited.ID)
-						}
-					})
-					a.artistGallery(c, tr.Source, credited.ID, true)
-					return
-				}
-				a.artistArchive(c, lib, page)
 			})
 		})
+		content := ui.Column(c.Key("portrait-content")).Grow(1).Basis(0).MinHeight(0).Margin(18, 0, 0, 0)
+		content.Children(func() {
+			if indexed && page != nil {
+				a.artistArchive(c, lib, page)
+				return
+			}
+			if lib != nil {
+				if d := lib.artists[credited.ID]; d != nil && d.loading {
+					a.portraitLoading(c)
+					return
+				}
+			}
+			if lib == nil || !lib.can("artist") {
+				ui.Column(c).Grow(1).Center().Children(func() {
+					cinemaEmpty(c, T("This source has no artist archive"))
+				})
+				return
+			}
+			message := T("Artist information hasn't loaded yet")
+			if d := lib.artists[credited.ID]; d != nil && d.err != "" {
+				message = d.err
+			}
+			a.archiveMissing(c, message, credited.ID != "", func() {
+				if lib == nil {
+					return
+				}
+				d := lib.artists[credited.ID]
+				if d != nil {
+					// Clear the previous error before retrying.
+					d.loading, d.err = false, ""
+				}
+				a.loadArtist(lib, credited.ID)
+			})
+		})
+	})
+}
+
+func (a *app) portraitLoading(c *ui.Context) {
+	ui.Row(c).Grow(1).AlignItems(ui.Center).Gap(10).Padding(8, 0).Children(func() {
+		ui.Text(c, T("Loading artist archive…")).FontSize(12.5).TextColor(white.Alpha(0.5))
 	})
 }
 
@@ -235,20 +285,26 @@ func (a *app) artistArchive(c *ui.Context, lib *library, page *music.ArtistPage)
 		Role(ui.RoleRegion).Label(T("Artist Archive"))
 	tab := *ui.Local(view, "tab", func() *int {
 		v := artistAlbums
-		if len(albums) == 0 && len(tracks) > 0 {
+		if len(tracks) > 0 {
 			v = artistSongs
 		}
 		return &v
 	})
 	view.Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, T("Songs and Albums")).FontSize(18).FontWeight(750).Grow(1)
+		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(16).Children(func() {
+			meta := i18n.Songs(len(tracks))
+			if len(albums) > 0 {
+				meta += "  ·  " + Tf("%d albums", len(albums))
+			}
+			ui.Text(c, meta).FontSize(12).FontWeight(650).TextColor(white.Alpha(0.5)).Grow(1)
 			if len(tracks) > 0 || len(albums) > 0 || a.artistGalleryCount(lib.id, page.Artist.ID) > 0 {
 				segmented(c, a.pal, tab, T("Songs"), T("Albums"), T("Images"))
 			}
 		})
 		if *tab == artistImages {
-			a.artistGallery(c, lib.id, page.Artist.ID, true)
+			ui.Scroll(c.Key("artist-gallery-scroll")).Grow(1).Basis(0).MinHeight(0).Padding(2, 0, 16, 0).Children(func() {
+				a.artistGallery(c, lib.id, page.Artist.ID, true)
+			})
 			return
 		}
 		if len(tracks) == 0 && len(albums) == 0 {
@@ -414,10 +470,11 @@ func albumYear(released string) string {
 }
 
 func (a *app) archiveMissing(c *ui.Context, message string, canLoad bool, load func()) {
-	ui.Column(c).Gap(8).Margin(8, 0).Children(func() {
-		ui.Text(c, message).FontSize(13).TextColor(white.Alpha(0.58)).MaxLines(2).LineHeight(1.4)
+	ui.Column(c).Grow(1).Basis(0).MinHeight(0).Center().Gap(14).Padding(24, 0).Children(func() {
+		ui.Icon(c, iconUser).Size(30, 30).TextColor(white.Alpha(0.22))
+		ui.Text(c, message).FontSize(13).TextColor(white.Alpha(0.58)).MaxLines(3).LineHeight(1.4).TextAlign(ui.Center)
 		if canLoad {
-			if pillButton(c.Key("load-archive"), iconPlus, T("Load Music Info"), white.Alpha(0.08), white.Alpha(0.8)).Label(T("Load Music Info")).Clicked() {
+			if pillButton(c.Key("load-archive"), iconRefresh, T("Load Music Info"), white.Alpha(0.08), white.Alpha(0.8)).Label(T("Load Music Info")).Clicked() {
 				load()
 			}
 		}

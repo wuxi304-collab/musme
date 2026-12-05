@@ -147,6 +147,44 @@ func TestArtistPortraitUsesVerifiedProvider(t *testing.T) {
 	}
 }
 
+// The cinema portrait requests its artist archive once and keeps biography,
+// songs and the archive action in separate regions instead of stacking two
+// load/empty panels over the same missing data.
+func TestArtistPortraitLoadsArchiveAndSeparatesStates(t *testing.T) {
+	SetVerifiedPortraitProvider(nil)
+	defer SetVerifiedPortraitProvider(nil)
+	a := newTestApp()
+	tr := song("track", "Song", "Artist")
+	tr.Source = "fake"
+	tr.Artists[0].ID = "artist"
+	a.pl.Cue([]music.Track{tr})
+	a.pl.SetLyrics(nil)
+	a.nowPlaying, a.npPane = true, paneStage
+	a.settings.StageStyle = cinemaPortraitID
+	a.settings.EnrichmentOffline = true
+	a.settings.EnrichmentEnabled = true
+	a.profiles.loaded = true
+	requested := make(chan string, 1)
+	fake(a).artist = func(id string) (*music.ArtistPage, error) {
+		requested <- id
+		return &music.ArtistPage{Artist: music.Artist{ID: id, Name: "Artist"}}, nil
+	}
+	ch := posts(a)
+	tt := ui.NewTester(a.view, 1200, 800)
+	settled(tt)
+	if id := wait(t, requested, "artist archive request"); id != "artist" {
+		t.Fatalf("artist requested %q", id)
+	}
+	runPost(t, ch) // publish loading=true from the source request
+	settled(tt)
+	if !tt.HasText("Loading artist archive…") {
+		t.Fatalf("the pending archive did not show one loading state: %q", tt.Texts())
+	}
+	if tt.HasText("Artist information hasn't loaded yet") || tt.HasText("No artist photos yet") {
+		t.Fatalf("loading and empty/error states were shown together: %q", tt.Texts())
+	}
+}
+
 // Artist Portrait rotates through every verified photo of the artist, and a
 // fast change to another artist starts at their first photo rather than
 // leaving the previous artist's picture up.
@@ -244,6 +282,22 @@ func TestCinemaPortraitAndMinimalFrames(t *testing.T) {
 		portraits = append(portraits, VerifiedArtistPortrait{Source: "fake", ArtistID: "artist", URL: url, Credit: "Verified Photographer"})
 	}
 	SetVerifiedPortraitProvider(cinemaPortraitPool{{"fake", "artist"}: portraits})
+	a.library.artists["artist"] = &artistData{page: &music.ArtistPage{
+		Artist: music.Artist{ID: "artist", Name: "林俊杰"},
+		Tracks: []music.Track{
+			song("one", "那些你很冒险的梦", "林俊杰"),
+			song("two", "江南", "林俊杰"),
+			song("three", "可惜没如果", "林俊杰"),
+			song("four", "修炼爱情", "林俊杰"),
+			song("five", "不为谁而作的歌", "林俊杰"),
+		},
+		Albums: []music.Album{{ID: "album", Name: "因你而在"}},
+	}}
+	a.profiles.loaded = true
+	a.profiles.byName = map[string]artistProfile{
+		"林俊杰": {Name: "林俊杰", Biography: "新加坡歌手、词曲创作者。", Born: "1981-03-27", Country: "新加坡", SourceURL: "https://www.wikidata.org/wiki/Q31239"},
+	}
+	a.artistInfoFor("fake", "artist").attempted = true
 	a.pl.Cue([]music.Track{tr})
 	a.pl.SetLyrics(nil)
 	a.nowPlaying, a.npPane = true, paneStage
@@ -251,6 +305,12 @@ func TestCinemaPortraitAndMinimalFrames(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 800)
 	settled(tt)
 	saveFrame(t, dir, "p5-portrait-1.png", tt.Image())
+	if bio, ok := tt.Find("新加坡歌手、词曲创作者。"); !ok || bio.Y+bio.H > 720 {
+		t.Fatalf("artist biography is clipped below the portrait header: %+v, found=%v", bio, ok)
+	}
+	if songs, ok := tt.Find("江南"); !ok || songs.Y < 560 || songs.Y+songs.H > 735 {
+		t.Fatalf("the songs list lost its visible content region: %+v, found=%v", songs, ok)
+	}
 	tt.Advance(portraitInterval + time.Second)
 	tt.Frame()
 	saveFrame(t, dir, "p5-portrait-2.png", tt.Image())

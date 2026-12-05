@@ -179,26 +179,31 @@ func (a *app) refreshArtistInfo(tr *music.Track, artist music.Artist) {
 				}
 			}
 		}
+		var profileErr error
 		var result enrich.Result[enrich.ArtistProfile]
 		if err == nil {
-			result, err = service.ArtistProfile(ctx, req)
+			result, profileErr = service.ArtistProfile(ctx, req)
+		} else {
+			profileErr = err
 		}
-		if err == nil && result.Found && result.Match.Decision == enrich.AutoApply {
+		if profileErr == nil && result.Found && result.Match.Decision == enrich.AutoApply {
 			data := result.Data
 			req.Identity.ArtistQID = firstNonEmpty(data.QID, req.Identity.ArtistQID)
 			// The resolver and profile provider only return an exact MBID.
 			saved := mergeArtistProfile(profile, data, result.Provenance.SourceURL, time.Now())
 			saved.Name = firstNonEmpty(artist.Name, saved.Name)
 			saved.Aliases = appendUniqueStrings(saved.Aliases, profile.Aliases, []string{profile.Name, data.Name, artist.Name})
-			if saveErr := saveArtistProfile(saved); saveErr != nil && err == nil {
-				err = saveErr
-			}
-		} else if err == nil {
-			err = enrich.ErrArtistIdentity
+			profileErr = saveArtistProfile(saved)
+		} else if profileErr == nil {
+			profileErr = enrich.ErrArtistIdentity
 		}
+		// A biography failure must not prevent an exact QID/MBID from finding
+		// photos. Keep the two results separate and report both honestly.
 		var imported, failed int
-		if err == nil {
-			answers, imageErr := service.ArtistImageSet(ctx, req)
+		var imageErr error
+		if req.Identity.ArtistQID != "" || req.Identity.ArtistMBID != "" {
+			var answers []enrich.Answer[enrich.ArtistImage]
+			answers, imageErr = service.ArtistImageSet(ctx, req)
 			if imageErr != nil {
 				failed++
 			} else if galleryPool != nil {
@@ -228,8 +233,9 @@ func (a *app) refreshArtistInfo(tr *music.Track, artist music.Artist) {
 				}
 			}
 		}
-		if err == nil && failed > 0 && imported == 0 && (galleryPool == nil || len(galleryPool.List(tr.Source, artist.ID)) == 0) {
-			err = errors.New("photos could not be downloaded")
+		hadPhotos := galleryPool != nil && len(galleryPool.List(tr.Source, artist.ID)) > 0
+		if profileErr == nil && imageErr == nil && failed > 0 && imported == 0 && !hadPhotos {
+			imageErr = errors.New("photos could not be downloaded")
 		}
 		a.post(func() {
 			current := a.artistInfoFor(tr.Source, artist.ID)
@@ -237,15 +243,19 @@ func (a *app) refreshArtistInfo(tr *music.Track, artist music.Artist) {
 				return
 			}
 			current.loading = false
-			current.loaded = err == nil
+			current.loaded = profileErr == nil || imported > 0 || hadPhotos
 			switch {
-			case errors.Is(err, enrich.ErrArtistIdentity):
-				current.err = T("There is more than one artist with this name. Choose an exact MusicBrainz identity in the library audit first.")
-			case err != nil:
-				current.err = a.artistInfoError(err)
+			case profileErr != nil:
+				current.err = a.artistInfoError(profileErr)
+				if imported > 0 || hadPhotos {
+					current.status = T("Photos updated. Biography could not be refreshed.")
+				}
+			case imageErr != nil:
+				current.err = a.artistInfoError(imageErr)
 			case failed > 0:
 				current.status = T("Profile updated. Some photos could not be downloaded.")
 			default:
+				current.err = ""
 				current.status = ""
 			}
 			a.profiles.checked = time.Time{}
@@ -328,57 +338,56 @@ func (a *app) artistInfoPanel(c *ui.Context, source string, artist music.Artist,
 		artist.Name = tr.ArtistNames()
 	}
 	state := a.artistInfoFor(source, artist.ID)
-	profile, hasProfile := a.profileFor(artist.Name)
+	profile, _ := a.profileFor(artist.Name)
 	text, muted := a.galleryText(dark), a.galleryMuted(dark)
 	accent := a.pal.accent
 	if dark {
 		accent = cinemaCopper
 	}
-	view := ui.Column(c.Key("artist-facts-" + source + "-" + artist.ID)).WidthPercent(100).MinWidth(0).Gap(8)
+	view := ui.Column(c.Key("artist-facts-" + source + "-" + artist.ID)).WidthPercent(100).MinWidth(0).Gap(5)
 	view.Children(func() {
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, T("Artist Biography")).FontSize(15).FontWeight(750).TextColor(text)
-			label := T("More photos & info")
-			if state.loading {
-				label = T("Loading…")
-			}
-			button := pillButton(c.Key("refresh-artist-info"), iconGlobe, label, accent.Alpha(0.12), accent)
-			button.Disabled(state.loading)
-			if button.Clicked() && tr != nil {
-				a.refreshArtistInfo(tr, artist)
-			}
-		})
 		bio := strings.TrimSpace(profile.Biography)
 		if bio == "" {
 			bio = strings.TrimSpace(profile.Description)
 		}
 		if bio != "" {
-			ui.Text(c, bio).FontSize(12).TextColor(muted).MaxLines(2).LineHeight(1.5)
-		} else if !hasProfile {
-			ui.Text(c, T("No artist information yet")).FontSize(12).TextColor(muted).LineHeight(1.5)
+			ui.Text(c, bio).FontSize(12.5).TextColor(muted).MaxLines(2).LineHeight(1.5)
 		}
 		facts := artistFacts(profile)
 		var summary []string
 		for _, fact := range facts {
 			if fact.label == T("Born") || fact.label == T("Country") {
-				summary = append(summary, fact.label+": "+fact.value)
+				summary = append(summary, fact.value)
 			}
 		}
 		if len(summary) > 0 {
-			ui.Text(c, strings.Join(summary, "  ·  ")).FontSize(11).TextColor(text.Alpha(0.66)).MaxLines(1)
+			ui.Text(c, strings.Join(summary, " · ")).FontSize(11).TextColor(text.Alpha(0.55)).MaxLines(1)
 		}
-		if state.err != "" {
-			ui.Text(c, state.err).FontSize(11).TextColor(ui.Hex("#E0A37A")).MaxLines(3).LineHeight(1.45)
-		} else if state.status != "" {
-			ui.Text(c, state.status).FontSize(11).TextColor(muted).MaxLines(2)
-		}
-		if len(facts) > 0 || profile.SourceURL != "" {
+		hasFullProfile := len(facts) > 0 || profile.SourceURL != ""
+		var fullProfile ui.CollapsibleParts
+		if hasFullProfile {
 			open := ui.Local(view, "full-profile", func() *bool { return new(bool) })
-			parts := ui.CollapsibleBase(c.Key("artist-full-profile"), *open)
-			parts.Trigger.Children(func() {
-				ui.Text(c, T("Full profile and sources")).FontSize(11).FontWeight(650).TextColor(accent)
-			})
-			parts.Panel(func() {
+			fullProfile = ui.CollapsibleBase(c.Key("artist-full-profile"), *open)
+		}
+		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+			label := T("More photos & info")
+			if state.loading {
+				label = T("Loading…")
+			}
+			button := pillButton(c.Key("refresh-artist-info"), iconGlobe, label, accent.Alpha(0.12), accent)
+			button.Height(34).Disabled(state.loading)
+			if button.Clicked() && tr != nil {
+				a.refreshArtistInfo(tr, artist)
+			}
+			if hasFullProfile {
+				fullProfile.Trigger.AlignItems(ui.Center).MinHeight(34).Children(func() {
+					ui.Text(c, T("Full profile and sources")).FontSize(11).FontWeight(650).TextColor(accent)
+					ui.Icon(c, iconDown).Size(11, 11).TextColor(accent)
+				})
+			}
+		})
+		if hasFullProfile {
+			fullProfile.Panel(func() {
 				ui.Column(c).Gap(6).Padding(4, 0, 2, 0).Children(func() {
 					for _, fact := range facts {
 						ui.Row(c).Gap(8).AlignItems(ui.Start).Children(func() {
@@ -394,6 +403,11 @@ func (a *app) artistInfoPanel(c *ui.Context, source string, artist music.Artist,
 					}
 				})
 			})
+		}
+		if state.err != "" {
+			ui.Text(c, state.err).FontSize(11).TextColor(ui.Hex("#E0A37A")).MaxLines(2).LineHeight(1.4)
+		} else if state.status != "" {
+			ui.Text(c, state.status).FontSize(11).TextColor(muted).MaxLines(2)
 		}
 	})
 }
