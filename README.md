@@ -1,6 +1,8 @@
-# MyGo Music
+# MusMe
 
-A native desktop music player written in Go with [MyGo](https://github.com/egoist/mygo), no WebView. It plays your local files out of the box, and everything else comes from plugins.
+MusMe is maintained independently. The [MusMe 2.0 development branch](../../tree/musme/native-2.0) contains the latest work. This repository includes code from MyGo Music by egoist; see [LICENSE](LICENSE).
+
+A native desktop music player written in Go with MyGo, no WebView. It plays your local files out of the box, and everything else comes from plugins.
 
 ## Features
 
@@ -169,7 +171,7 @@ Throw an error with a `code` to say what's wrong: `signIn` prompts the listener 
 
 Put it in a public GitHub repository, with `plugin.json` at the top. The app takes the latest release: a `.zip` asset named for the platform, such as `plugin-darwin-arm64.zip`, or one named for none, or else the source. Without a release it takes the latest commit of the default branch. A new tag or commit is a new version, which shows as an update in the settings. An update asking for more permissions asks the listener again.
 
-Add the topic `mygo-music-plugin` to the repository to have it listed on the [plugins page](https://mygo-music.egoist.dev/plugins) and the app's Plugins page.
+Add the topic `mygo-music-plugin` to the repository to have it listed on the app's Plugins page.
 
 Link to `mygo-music://install-plugin?repo=owner/repo` for an install button: it opens the app, which downloads the plugin and asks the listener before installing it. The development app (`mygo dev`) answers `mygo-music-dev://` instead.
 
