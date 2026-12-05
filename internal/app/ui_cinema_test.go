@@ -14,14 +14,15 @@ import (
 	"musme/internal/music"
 )
 
-// Cinema keeps the seven requested modes in order, with the original Flow,
-// Steps and Tilt IDs and Tilt's early lyric lookahead.
+// Cinema keeps the requested modes in order, with Prism first and the original
+// Flow, Steps and Tilt IDs and Tilt's early lyric lookahead.
 func TestCinemaRegistry(t *testing.T) {
 	want := []struct {
 		id    string
 		label string
 		kind  cinemaModeKind
 	}{
+		{"prism", "Prism", cinemaLyrics},
 		{"", "Flow", cinemaLyrics},
 		{"partita", "Steps", cinemaLyrics},
 		{"tilt", "Tilt", cinemaLyrics},
@@ -41,6 +42,9 @@ func TestCinemaRegistry(t *testing.T) {
 	}
 	if &stageStyles[0] != &cinemaModes[0] {
 		t.Fatal("Stage has a second mode registry that can drift from Cinema")
+	}
+	if got := selectedCinemaMode(cinemaFlowID).id; got != cinemaFlowID {
+		t.Fatalf("the classic empty style selected %q", got)
 	}
 	if got := selectedCinemaMode(cinemaTiltID).lookahead; got != tiltLead {
 		t.Errorf("Tilt lookahead is %v, want %v", got, tiltLead)

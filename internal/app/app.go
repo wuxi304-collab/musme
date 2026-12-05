@@ -168,7 +168,6 @@ type app struct {
 	homeInsightOpen bool // Listening Home's library audit details are expanded
 	labAdvanced     bool
 	homeShelf       string
-	signalList      ui.ListState
 	mutedFrom       float64
 
 	rowBars barState
@@ -178,6 +177,7 @@ type app struct {
 	barScrub              scrubState
 	npScrub               scrubState
 	backdropCache         backdropCache // the backdrop of Now Playing, as last painted
+	prism                 prismState    // the Prism spectrum, drift and stars
 	portraitKey           string        // the artist whose portraits are rotating
 	portraitIdx           int           // which of them shows
 	portraitAt            time.Time     // when it began showing

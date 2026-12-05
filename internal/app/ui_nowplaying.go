@@ -276,7 +276,15 @@ func (a *app) nowPlayingView(c *ui.Context) {
 			bloom.Opacity(smoothstep(0.05, 0.55, t)).
 				TransformOrigin((from.X+from.W/2)/w, (from.Y+from.H/2)/h).Scale(s, s)
 		}
-		bloom.Children(func() { a.backdrop(c, shown, tint) })
+		bloom.Children(func() {
+			a.backdrop(c, shown, tint)
+			if a.npPane == paneStage && !a.stageMinimal() && selectedCinemaMode(a.settings.StageStyle).id != cinemaPrismID {
+				beat := a.prismAmbient(c, pl.Playing())
+				ui.Box(c.Key("cinema-ambient")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
+					drawPrismAmbient(p, r, beat, accent)
+				})
+			}
+		})
 		// Over the backdrop, which is positioned too: positioned elements
 		// paint over those in the flow.
 		ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Children(func() { a.nowPlayingBody(c, tr, art, accent, w, h, pointerIn) })

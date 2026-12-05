@@ -36,6 +36,7 @@ const (
 
 const (
 	cinemaFlowID     = ""
+	cinemaPrismID    = "prism"
 	cinemaStepsID    = "partita"
 	cinemaTiltID     = "tilt"
 	cinemaCoverID    = "cover"
@@ -48,6 +49,7 @@ const (
 // cinemaModes is the one registry for selection, persistence, scheduling and
 // rendering. Labels are catalog keys; translate them where they are shown.
 var cinemaModes = []cinemaMode{
+	{id: cinemaPrismID, label: N("Prism"), lookahead: 80 * time.Millisecond, kind: cinemaLyrics},
 	{id: cinemaFlowID, label: N("Flow"), lookahead: 80 * time.Millisecond, kind: cinemaLyrics},
 	{id: cinemaStepsID, label: N("Steps"), lookahead: 80 * time.Millisecond, kind: cinemaLyrics},
 	{id: cinemaTiltID, label: N("Tilt"), lookahead: 250 * time.Millisecond, kind: cinemaLyrics},
@@ -75,6 +77,11 @@ var cinemaCopper = ui.Hex("#D5A072")
 func selectedCinemaMode(id string) cinemaMode {
 	for _, mode := range cinemaModes {
 		if mode.id == id {
+			return mode
+		}
+	}
+	for _, mode := range cinemaModes {
+		if mode.id == cinemaFlowID {
 			return mode
 		}
 	}

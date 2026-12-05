@@ -54,6 +54,8 @@ The system UI font is used. Windows prefers Segoe UI Variable, then Segoe UI, th
 
 No bundled font. No SVG text. A label truncates with an accessible full value rather than widening the window.
 
+Measure text with the language it is drawn in (`ui.Span.Lang`): Japanese kana in the app's language measure as full-width cells but draw as proportional glyphs, so word spacing and fit built from that measurement are wrong. Stage lyrics, their previews and desktop lyrics all pass the row's language to the measurement.
+
 ## 4. Spacing, sizing, radii
 
 From `tokens.go`:

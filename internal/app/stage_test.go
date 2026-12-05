@@ -141,7 +141,7 @@ func TestLongUntimedLineFitsTheStage(t *testing.T) {
 		a := newTestApp()
 		tt := ui.NewTester(func(c *ui.Context) {
 			ui.Box(c).Fill().Background(black).Children(func() {
-				a.stageLine(c, &line, 4500*time.Millisecond, min(64, max(36, float32(width)*0.045)), float32(width), 600, 1, white)
+				a.stageLine(c, &line, "", 4500*time.Millisecond, min(64, max(36, float32(width)*0.045)), float32(width), 600, 1, white)
 			})
 		}, width, 600)
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
@@ -176,7 +176,7 @@ func TestTiltSparksRespectEnergySaver(t *testing.T) {
 		a.settings.LowPower, a.settings.StageSparks, a.settings.StageStyle = lowPower, sparks, "tilt"
 		tt := ui.NewTester(func(c *ui.Context) {
 			ui.Box(c).Fill().Background(black).Children(func() {
-				a.stageLine(c, &line, 250*time.Millisecond, 72, 800, 500, 1, ui.RGB(255, 90, 30))
+				a.stageLine(c, &line, "", 250*time.Millisecond, 72, 800, 500, 1, ui.RGB(255, 90, 30))
 			})
 		}, 800, 500)
 		tt.Frame()
@@ -252,5 +252,49 @@ func TestTiltSplitsAtPunctuation(t *testing.T) {
 	}
 	if parts := splitParts(ws, units, 2); parts[0].to != 7 {
 		t.Errorf("split at %d, not after 星，", parts[0].to)
+	}
+}
+
+// Stage measures a Japanese line in Japanese, so the spacing it builds is
+// the width the words take on screen even when the app speaks another
+// language. Measuring without the language gives each kana a full cell.
+func TestStageMeasuresWordsInTheirLanguage(t *testing.T) {
+	const text = "こんにちは世界"
+	const size = 40
+	var measured, naive float32
+	tt := ui.NewTester(func(c *ui.Context) {
+		measured = measureStageText(c, text, size, stageLyricWeight, "ja")
+		naive = measureStageText(c, text, size, stageLyricWeight, "")
+		ui.Box(c).Fill().Background(black).Children(func() {
+			ui.Box(c).Lang("ja").Children(func() {
+				ui.Text(c, text).FontSize(size).FontWeight(stageLyricWeight).NoWrap().TextColor(white)
+			})
+		})
+	}, 900, 120)
+	tt.Frame()
+	// The accessible box is the width of the row, not of the glyphs: look at
+	// the ink to see how wide the text was really drawn.
+	img := tt.Image()
+	var drawn float32
+	for y := 0; y < img.Bounds().Dy(); y++ {
+		for x := img.Bounds().Dx() - 1; x >= 0; x-- {
+			r, _, _, _ := img.RGBAAt(x, y).RGBA()
+			if r > 0xbbbb {
+				drawn = float32(x + 1)
+				break
+			}
+		}
+		if drawn > 0 {
+			break
+		}
+	}
+	if drawn <= 0 {
+		t.Fatal("the Japanese line was not drawn")
+	}
+	if naive <= measured*1.1 {
+		t.Fatalf("language made no difference: ja=%g, default=%g", measured, naive)
+	}
+	if abs32(measured-drawn) > 6 {
+		t.Fatalf("measured %g, but the stage draws %g of ink", measured, drawn)
 	}
 }

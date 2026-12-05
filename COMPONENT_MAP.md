@@ -50,7 +50,7 @@
 | Surface | Source of truth | Stage |
 |---|---|---|
 | Listening Home | `internal/app/ui_pages.go:77`; `library.recent`, source `home`, current player queue | D2 implemented: real continue state, shortcuts, local index strip and horizontal shelves |
-| Signal inspector | `internal/app/ui_signal.go:38`, `:168`; `player.Metrics`, actual output enumeration | D2 implemented: known fields only, local/remote separation and real Settings route |
+| Signal inspector | `internal/app/ui_signal.go`; `player.Metrics`, actual output enumeration | D2 implemented: known fields only, local/remote separation and real Settings route; redesigned as a grouped instrument readout (title/subtitle, status, two-column metrics, hairline sections, outline action) without a dead field area |
 | Vault | `internal/local/vault.go`; immutable local catalog, live `os.Stat`, existing lyrics reader | D4 implemented: measured/unknown metrics, filters, evidence, progress/cancel/retry, read-only impact preview and JSON export |
 | Lens | `internal/app/ui_lens.go`; active source Search, existing routes and player APIs | D4 implemented: app-scoped Ctrl/Cmd+K, debounced search, stale-result rejection, real commands and track context actions |
 | Queue drawer | `internal/app/ui_queue.go`; `player.Player` queue/order/current state | D4 implemented: native modal, stable per-build keys and focus, real queue actions, current-row protection, Previous-history preservation and stable-ID deduplication |

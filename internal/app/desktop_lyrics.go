@@ -434,7 +434,7 @@ func (d *desktopLyrics) measure(c *ui.Context, r lyricRow, width float32) float3
 		return 0
 	}
 	base := d.size * r.scale
-	measured, _ := c.MeasureText(0, ui.Span{Text: r.text, Font: d.font(), Size: base, Weight: 750})
+	measured, _ := c.MeasureText(0, ui.Span{Text: r.text, Font: d.font(), Size: base, Weight: 750, Lang: r.lang})
 	if size := fitLine(base, measured, width); size < base {
 		return measured * size / base
 	}
@@ -449,7 +449,7 @@ func (d *desktopLyrics) line(c *ui.Context, r lyricRow, arrive, width, pill floa
 		return
 	}
 	base := d.size * r.scale
-	measured, _ := c.MeasureText(0, ui.Span{Text: r.text, Font: d.font(), Size: base, Weight: 750})
+	measured, _ := c.MeasureText(0, ui.Span{Text: r.text, Font: d.font(), Size: base, Weight: 750, Lang: r.lang})
 	size := fitLine(base, measured, width)
 	ink, halo := d.ink.Ink, d.ink.Halo
 	if r.alpha < 1 {

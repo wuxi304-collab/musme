@@ -192,6 +192,35 @@ func TestSignalPopoversAreExclusive(t *testing.T) {
 	}
 }
 
+// Signal's captions and section titles keep their own rows. A flex child
+// given Grow(1).Basis(0) in a column collapsed to zero height and drew the
+// Track caption over the Signal heading.
+func TestSignalReadoutsDoNotOverlap(t *testing.T) {
+	a := newTestApp()
+	a.pl.Cue([]music.Track{song("7", "Northern Lights")})
+	a.pl.SetLyrics(nil)
+	tt := ui.NewTester(a.view, 1440, 900)
+	settled(tt)
+	if err := tt.Click("Show Playback Details"); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	rect := func(name string) ui.Rect {
+		t.Helper()
+		r, ok := tt.Find(name)
+		if !ok {
+			t.Fatalf("Signal readout %q is missing", name)
+		}
+		return r
+	}
+	for _, pair := range [][2]string{{"Track", "Signal"}, {"Output device", "Issue"}} {
+		above, below := rect(pair[0]), rect(pair[1])
+		if above.Y+above.H > below.Y {
+			t.Errorf("%q ends at %g but %q starts at %g", pair[0], above.Y+above.H, pair[1], below.Y)
+		}
+	}
+}
+
 func signalValue(rows []signalField, name string) string {
 	for _, row := range rows {
 		if row.name == name {
