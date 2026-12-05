@@ -36,6 +36,8 @@ go tool mygo dev
 go test ./internal/...
 ```
 
+插件接口、构建和兼容说明见 [开发者指南](docs/developer-guide.md)。
+
 ## 许可与鸣谢
 
 MusMe 由本仓库独立维护。项目包含源自 MyGo Music 的代码，并使用 MyGo 框架；保留原始版权声明和开源许可。详见 [LICENSE](LICENSE)。
