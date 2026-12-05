@@ -129,6 +129,7 @@ type app struct {
 	suggestions suggestState // what the search field's query may be after
 	lyricSearch lyricSearchState
 	profiles    artistProfileCache
+	artistInfo  map[string]*artistInfoState
 	lens        lensState
 	vault       vaultState
 	enrichment  enrichmentState

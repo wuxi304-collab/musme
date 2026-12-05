@@ -23,6 +23,9 @@ func ValidateIdentity(id Identity) error {
 	if id.ISRC != "" && !isrcPattern.MatchString(id.ISRC) {
 		return fmt.Errorf("enrichment: invalid ISRC")
 	}
+	if id.ArtistQID != "" && !wikidataQIDPattern.MatchString(id.ArtistQID) {
+		return fmt.Errorf("enrichment: invalid artist Wikidata QID")
+	}
 	for name, value := range map[string]string{
 		"artist MBID":        id.ArtistMBID,
 		"recording MBID":     id.RecordingMBID,
@@ -57,7 +60,7 @@ func ValidateRequest(kind Kind, req Request) error {
 			return missing("album or release identity")
 		}
 	case ArtistImageKind, ArtistProfileKind:
-		if strings.TrimSpace(req.Artist) == "" && len(req.Artists) == 0 && req.Identity.ArtistMBID == "" && req.Identity.ArtistID == "" {
+		if strings.TrimSpace(req.Artist) == "" && len(req.Artists) == 0 && req.Identity.ArtistMBID == "" && req.Identity.ArtistQID == "" && req.Identity.ArtistID == "" {
 			return missing("artist identity")
 		}
 	case AlbumMetadataKind:
@@ -86,6 +89,8 @@ func requirementMissing(req Request, need Requirement) bool {
 		return req.Identity.ArtistID == ""
 	case NeedArtistMBID:
 		return req.Identity.ArtistMBID == ""
+	case NeedArtistQID:
+		return req.Identity.ArtistQID == ""
 	case NeedRecordingID:
 		return req.Identity.RecordingID == ""
 	case NeedRecordingMBID:
@@ -216,6 +221,9 @@ func MatchCandidate(kind Kind, req Request, candidate CandidateIdentity) Match {
 func exactProof(kind Kind, local Identity, remote CandidateIdentity) string {
 	switch kind {
 	case ArtistImageKind, ArtistProfileKind:
+		if sameID(local.ArtistQID, remote.ArtistQID) {
+			return "artist Wikidata entity matches"
+		}
 		if sameID(local.ArtistMBID, remote.ArtistMBID) {
 			return "artist MBID matches"
 		}
@@ -304,7 +312,7 @@ func sameID(a, b string) bool {
 
 func globalIdentity(candidate CandidateIdentity) (Identity, error) {
 	identity := Identity{
-		ArtistMBID: candidate.ArtistMBID, WorkID: candidate.WorkID, RecordingMBID: candidate.RecordingMBID,
+		ArtistMBID: candidate.ArtistMBID, ArtistQID: candidate.ArtistQID, WorkID: candidate.WorkID, RecordingMBID: candidate.RecordingMBID,
 		ReleaseMBID: candidate.ReleaseMBID, ReleaseGroupMBID: candidate.ReleaseGroupMBID, ISRC: candidate.ISRC,
 	}
 	if identity == (Identity{}) {
@@ -343,6 +351,7 @@ func mergeIdentity(local, bound Identity) (Identity, error) {
 		bound string
 	}{
 		{"artist MBID", &local.ArtistMBID, bound.ArtistMBID},
+		{"artist QID", &local.ArtistQID, bound.ArtistQID},
 		{"work", &local.WorkID, bound.WorkID},
 		{"recording MBID", &local.RecordingMBID, bound.RecordingMBID},
 		{"release MBID", &local.ReleaseMBID, bound.ReleaseMBID},

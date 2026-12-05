@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	enrich "musme/internal/enrichment"
 	"musme/internal/music"
 )
 
@@ -41,6 +42,71 @@ func TestArtistProfileMatchesNameVariants(t *testing.T) {
 		if !ok || got.Biography != "saved biography" {
 			t.Errorf("profileFor(%q) = %+v, %v; want the saved biography", name, got, ok)
 		}
+		if got.QID != "Q1" {
+			t.Errorf("QID recovered from source URL = %q, want Q1", got.QID)
+		}
+		if req := got.request(enrich.Request{Artist: name}); req.Identity.ArtistQID != "Q1" {
+			t.Errorf("request QID = %q, want Q1", req.Identity.ArtistQID)
+		}
+	}
+}
+
+// A localized display name still finds the previously audited QID and MBID,
+// and saving richer facts merges into that one record instead of duplicating it.
+func TestArtistProfileAliasesAndMerge(t *testing.T) {
+	dir := t.TempDir()
+	oldPath, _ := mygo.App.Path(mygo.PathUserData)
+	mygo.App.SetPath(mygo.PathUserData, dir)
+	defer mygo.App.SetPath(mygo.PathUserData, oldPath)
+	existing := artistProfile{
+		Name: "周杰倫", Ambiguous: false, Biography: "旧简介", Born: "1979-01-18",
+		QID: "Q238819", MusicBrainzURL: "https://musicbrainz.org/artist/a223958d-5c56-4b2c-a30a-87e357bc121b",
+		SourceURL: "https://www.wikidata.org/wiki/Q238819",
+	}
+	file := artistProfileFile{Version: 1, Profiles: []artistProfile{existing}}
+	raw, _ := json.Marshal(file)
+	if err := os.WriteFile(artistProfilesFile(), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := newTestApp()
+	got, ok := a.profileFor("周杰伦")
+	if ok {
+		t.Fatal("an alias not saved yet must not be guessed from a translated name")
+	}
+	updated := mergeArtistProfile(existing, enrich.ArtistProfile{
+		Name: "周杰倫", Biography: "完整简介", Description: "歌手", Genres: []string{"流行"},
+		Occupations: []string{"词曲作家"}, QID: "Q238819",
+	}, "https://zh.wikipedia.org/wiki/周杰倫", time.Now())
+	updated.Name = "周杰伦"
+	updated.Aliases = []string{"周杰倫", "Jay Chou"}
+	if err := saveArtistProfile(updated); err != nil {
+		t.Fatal(err)
+	}
+	a.profiles = artistProfileCache{}
+	got, ok = a.profileFor("Jay Chou")
+	if !ok || got.Biography != "完整简介" || len(got.Genres) != 1 || got.QID != "Q238819" {
+		t.Fatalf("merged profile=%+v ok=%v", got, ok)
+	}
+	raw, _ = os.ReadFile(artistProfilesFile())
+	var saved artistProfileFile
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if len(saved.Profiles) != 1 {
+		t.Fatalf("saved %d records, want one merged artist", len(saved.Profiles))
+	}
+	req := got.request(enrich.Request{Artist: "Jay Chou"})
+	if req.Identity.ArtistQID != "Q238819" || req.Identity.ArtistMBID != "a223958d-5c56-4b2c-a30a-87e357bc121b" {
+		t.Fatalf("request identity=%+v", req.Identity)
+	}
+	mbidOnly := artistProfileFile{Profiles: []artistProfile{{
+		Name: "Old Localized Name", MusicBrainzURL: existing.MusicBrainzURL, Biography: "old",
+	}}}
+	merged := mergeArtistProfileFile(mbidOnly, artistProfile{
+		Name: "Another Display Name", MusicBrainzURL: existing.MusicBrainzURL, Biography: "new full bio",
+	})
+	if len(merged.Profiles) != 1 || merged.Profiles[0].Biography != "new full bio" || len(merged.Profiles[0].Aliases) != 1 {
+		t.Fatalf("MBID-only merge=%+v", merged.Profiles)
 	}
 }
 

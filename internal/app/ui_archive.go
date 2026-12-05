@@ -149,7 +149,7 @@ func (a *app) artistPortrait(c *ui.Context, tr *music.Track) {
 	cur, prev, fade := a.portraitFrame(c, tr, portraits)
 	hasPortrait := cur.URL != ""
 	ui.Column(c.Key("artist-portrait")).HeightPercent(100).Grow(1).Basis(0).MinHeight(0).Justify(ui.Center).Children(func() {
-		ui.Row(c).Shrink(0).Gap(40).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Grow(1).Basis(0).MinHeight(0).Gap(40).AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Width(300).Shrink(0).AlignSelf(ui.Center).Gap(14).AlignItems(ui.Center).Children(func() {
 				ui.Box(c.Key("portrait")).Size(260, 260).Radius(130).Background(ui.Hex("#292A2C")).
 					Border(1, ui.Hex("#454648")).ClipInset(0, 0, 0, 0, 130).Center().Children(func() {
@@ -171,7 +171,7 @@ func (a *app) artistPortrait(c *ui.Context, tr *music.Track) {
 					ui.Text(c, Tf("Photo credit: %s", cur.Credit)).FontSize(10.5).TextColor(white.Alpha(0.45)).TextAlign(ui.Center).MaxLines(2)
 				}
 			})
-			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).MaxWidth(900).AlignSelf(ui.Stretch).Gap(12).Children(func() {
+			ui.Column(c).Grow(1).Shrink(1).Basis(0).MinWidth(0).MinHeight(0).MaxWidth(900).AlignSelf(ui.Stretch).Gap(10).Children(func() {
 				ui.Text(c, T("Artist")).FontSize(12).FontWeight(700).TextColor(cinemaCopper).LetterSpacing(0.7)
 				name := credited.Name
 				if indexed {
@@ -184,11 +184,15 @@ func (a *app) artistPortrait(c *ui.Context, tr *music.Track) {
 					name = T("Artist")
 				}
 				ui.Text(c, name).FontSize(34).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.15)
-				if !hasPortrait {
-					ui.Column(c).Gap(3).Margin(0, 0, 8, 0).Children(func() {
-						ui.Text(c, T("No artist information yet")).FontSize(14).FontWeight(650).TextColor(white.Alpha(0.72))
-						ui.Text(c, T("Photos from trusted sources will appear here.")).FontSize(12).TextColor(white.Alpha(0.45)).MaxLines(2).LineHeight(1.4)
-					})
+				if id, current, ok := currentArtistIdentity(tr); ok {
+					if credited.ID == "" {
+						credited = current
+					}
+					if credited.ID == "" {
+						credited.ID = id.id
+					}
+					a.ensureArtistInfo(tr, credited)
+					a.artistInfoPanel(c, id.source, credited, tr, true)
 				}
 				if !indexed || page == nil {
 					a.archiveMissing(c, T("Artist information hasn't loaded yet"), lib != nil && lib.can("artist"), func() {

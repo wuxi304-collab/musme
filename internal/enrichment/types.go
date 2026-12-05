@@ -30,6 +30,7 @@ const (
 	NeedTrackID          Requirement = "track_id"
 	NeedArtistID         Requirement = "artist_id"
 	NeedArtistMBID       Requirement = "artist_mbid"
+	NeedArtistQID        Requirement = "artist_qid"
 	NeedRecordingID      Requirement = "recording_id"
 	NeedRecordingMBID    Requirement = "recording_mbid"
 	NeedReleaseID        Requirement = "release_id"
@@ -45,6 +46,7 @@ type Identity struct {
 
 	ArtistID         string
 	ArtistMBID       string
+	ArtistQID        string
 	WorkID           string
 	RecordingID      string
 	LocalRecordingID string
@@ -67,6 +69,10 @@ type Request struct {
 	DurationMS  int64
 	TrackNumber int
 	VersionTags []string
+	// IncludeBiography requests the longer Wikipedia extract during an
+	// explicit artist lookup. Background tasks can use structured facts only.
+	IncludeBiography bool
+	Language         string
 }
 
 type ProviderInfo struct {
@@ -97,6 +103,14 @@ type ArtistImageProvider interface {
 	ArtistImage(context.Context, Request, HTTPDoer) (Answer[ArtistImage], error)
 }
 
+// ArtistImageSetProvider returns an attributed set for one exact artist.
+// Providers that cannot establish identity must return not found, not a
+// name-based collection of unrelated search results.
+type ArtistImageSetProvider interface {
+	Provider
+	ArtistImages(context.Context, Request, HTTPDoer) ([]Answer[ArtistImage], error)
+}
+
 type ArtistProfileProvider interface {
 	Provider
 	ArtistProfile(context.Context, Request, HTTPDoer) (Answer[ArtistProfile], error)
@@ -115,6 +129,7 @@ type RecordingMetadataProvider interface {
 type CandidateIdentity struct {
 	ArtistID         string
 	ArtistMBID       string
+	ArtistQID        string
 	WorkID           string
 	RecordingID      string
 	RecordingMBID    string
@@ -135,6 +150,7 @@ type Provenance struct {
 	SourceURL   string
 	Author      string
 	License     string
+	LicenseURL  string
 	RetrievedAt time.Time
 	Native      bool
 }
@@ -322,15 +338,28 @@ type ArtistImage struct {
 	Type         string
 	Author       string
 	License      string
+	LicenseURL   string
+	Credit       string
+	CapturedAt   string
 	SourcePage   string
+	QID          string
 }
 
 type ArtistProfile struct {
-	Name       string
-	Biography  string
-	Born       string
-	Country    string
-	SourcePage string
+	Name        string
+	Biography   string
+	Description string
+	Born        string
+	Died        string
+	Country     string
+	Genres      []string
+	Occupations []string
+	Instruments []string
+	ActiveFrom  string
+	ActiveTo    string
+	Website     string
+	SourcePage  string
+	QID         string
 }
 
 type AlbumMetadata struct {

@@ -39,14 +39,11 @@ func NewWikidataProvider(userAgent string) (*WikidataProvider, error) {
 }
 
 func (p *WikidataProvider) Info() ProviderInfo {
-	return ProviderInfo{Name: "Wikidata", Requirements: []Requirement{NeedArtistMBID}}
+	return ProviderInfo{Name: "Wikidata", Requirements: []Requirement{}}
 }
 
 func (p *WikidataProvider) ArtistProfile(ctx context.Context, req Request, client HTTPDoer) (Answer[ArtistProfile], error) {
-	if err := requireArtistMBID("Wikidata", req); err != nil {
-		return Answer[ArtistProfile]{}, err
-	}
-	qid, err := resolveWikidataQID(ctx, client, p.musicBrainzBaseURL, p.userAgent, "Wikidata", req.Identity.ArtistMBID)
+	qid, err := artistWikidataQID(ctx, client, p.baseURL, p.musicBrainzBaseURL, p.userAgent, "Wikidata", req)
 	if err != nil {
 		return Answer[ArtistProfile]{}, err
 	}
@@ -56,29 +53,58 @@ func (p *WikidataProvider) ArtistProfile(ctx context.Context, req Request, clien
 	}
 
 	name := localizedWikidataText(entity.Labels, "en", "zh")
-	biography := localizedWikidataText(entity.Descriptions, "en", "zh")
+	description := localizedWikidataText(entity.Descriptions, "en", "zh")
+	if req.IncludeBiography {
+		name = localizedWikidataText(entity.Labels, "zh", "en")
+		description = localizedWikidataText(entity.Descriptions, "zh", "en")
+	}
 	born, err := wikidataBirthDate(entity, "Wikidata")
 	if err != nil {
 		return Answer[ArtistProfile]{}, err
 	}
-	country, err := p.country(ctx, client, entity)
+	labelLanguage, fallbackLanguage := "en", "zh"
+	if req.IncludeBiography {
+		labelLanguage, fallbackLanguage = "zh", "en"
+	}
+	labels, err := p.claimLabels(ctx, client, entity, labelLanguage, fallbackLanguage, "P27", "P136", "P106", "P1303")
 	if err != nil {
 		return Answer[ArtistProfile]{}, err
 	}
-	if name == "" && biography == "" && born == "" && country == "" {
+	if name == "" && description == "" && born == "" && labels.first("P27") == "" {
 		return Answer[ArtistProfile]{}, invalidProviderResponse("Wikidata", errors.New("incomplete Wikidata profile"))
 	}
-	candidateName := name
 	sourcePage := wikidataEntityPage(qid)
+	died, err := wikidataDateClaim(entity, "P570", "Wikidata")
+	if err != nil {
+		return Answer[ArtistProfile]{}, err
+	}
+	activeFrom, err := wikidataDateClaim(entity, "P2031", "Wikidata")
+	if err != nil {
+		return Answer[ArtistProfile]{}, err
+	}
+	activeTo, err := wikidataDateClaim(entity, "P2032", "Wikidata")
+	if err != nil {
+		return Answer[ArtistProfile]{}, err
+	}
+	website, err := wikidataURLClaim(entity, "P856")
+	if err != nil {
+		return Answer[ArtistProfile]{}, err
+	}
+	biography := description
+	if req.IncludeBiography {
+		if extract, page, err := p.wikipediaExtract(ctx, client, qid, req.Language); err == nil && extract != "" {
+			biography, sourcePage = extract, page
+		}
+	}
 	return Answer[ArtistProfile]{
 		Data: ArtistProfile{
-			Name:       name,
-			Biography:  biography,
-			Born:       born,
-			Country:    country,
-			SourcePage: sourcePage,
+			Name: name, Biography: biography, Description: description,
+			Born: born, Died: died, Country: labels.first("P27"),
+			Genres: labels.values("P136"), Occupations: labels.values("P106"), Instruments: labels.values("P1303"),
+			ActiveFrom: activeFrom, ActiveTo: activeTo, Website: website,
+			SourcePage: sourcePage, QID: qid,
 		},
-		Candidate: CandidateIdentity{ArtistMBID: req.Identity.ArtistMBID, Artist: candidateName},
+		Candidate: CandidateIdentity{ArtistMBID: req.Identity.ArtistMBID, ArtistQID: qid, Artist: name},
 		Provenance: Provenance{
 			Provider:  "Wikidata",
 			SourceURL: sourcePage,
@@ -87,34 +113,62 @@ func (p *WikidataProvider) ArtistProfile(ctx context.Context, req Request, clien
 	}, nil
 }
 
-func (p *WikidataProvider) country(ctx context.Context, client HTTPDoer, entity wikidataEntity) (string, error) {
-	values, err := wikidataClaimValues(entity, "P27", "wikibase-entityid")
-	if err != nil {
-		return "", invalidProviderResponse("Wikidata", err)
-	}
-	ids := make([]string, 0, len(values))
-	for _, raw := range values {
-		id, present, err := decodeWikidataCountryID(raw)
+// claimLabels resolves country, genre, occupation and instrument claims in
+// one request. Values keep their Wikidata order and omit missing labels.
+func (p *WikidataProvider) claimLabels(ctx context.Context, client HTTPDoer, entity wikidataEntity, language, fallbackLanguage string, properties ...string) (wikidataClaimLabels, error) {
+	result := make(wikidataClaimLabels)
+	seen := make(map[string]bool)
+	var ids []string
+	for _, property := range properties {
+		values, err := wikidataClaimValues(entity, property, "wikibase-entityid")
 		if err != nil {
-			return "", invalidProviderResponse("Wikidata", err)
+			return nil, invalidProviderResponse("Wikidata", err)
 		}
-		if present && len(ids) < 50 {
-			ids = append(ids, id)
+		for _, raw := range values {
+			id, present, err := decodeWikidataCountryID(raw)
+			if err != nil {
+				return nil, invalidProviderResponse("Wikidata", err)
+			}
+			if !present {
+				continue
+			}
+			result[property] = append(result[property], id)
+			if !seen[id] && len(ids) < 50 {
+				seen[id] = true
+				ids = append(ids, id)
+			}
 		}
 	}
 	if len(ids) == 0 {
-		return "", nil
+		return result, nil
 	}
 	labels, err := fetchWikidataLabels(ctx, client, p.baseURL, p.userAgent, "Wikidata", ids)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	for _, id := range ids {
-		if label := localizedWikidataText(labels[id], "en", "zh"); label != "" {
-			return label, nil
+	for property, qids := range result {
+		resolved := make([]string, 0, len(qids))
+		for _, qid := range qids {
+			if label := localizedWikidataText(labels[qid], language, fallbackLanguage); label != "" {
+				resolved = append(resolved, label)
+			}
 		}
+		result[property] = resolved
 	}
-	return "", nil
+	return result, nil
+}
+
+type wikidataClaimLabels map[string][]string
+
+func (l wikidataClaimLabels) values(property string) []string {
+	return append([]string(nil), l[property]...)
+}
+
+func (l wikidataClaimLabels) first(property string) string {
+	if values := l[property]; len(values) > 0 {
+		return values[0]
+	}
+	return ""
 }
 
 type mediaWikiAPIError struct {
@@ -148,7 +202,14 @@ type wikidataEntity struct {
 	Missing      *string                    `json:"missing"`
 	Labels       map[string]wikidataText    `json:"labels"`
 	Descriptions map[string]wikidataText    `json:"descriptions"`
+	Sitelinks    map[string]wikidataSite    `json:"sitelinks"`
 	Claims       map[string][]wikidataClaim `json:"claims"`
+}
+
+type wikidataSite struct {
+	Site  string `json:"site"`
+	Title string `json:"title"`
+	URL   string `json:"url"`
 }
 
 func validateMediaWikiUserAgent(value string) (string, error) {
@@ -178,6 +239,27 @@ func requireArtistMBID(provider string, req Request) error {
 		return invalidProviderResponse(provider, errors.New("a valid artist MBID is required"))
 	}
 	return nil
+}
+
+// artistWikidataQID prefers a previously resolved QID. The app only stores a
+// QID after an exact artist-name match; a caller-supplied QID is still checked
+// against a returned label before anything is attributed to the local artist.
+func artistWikidataQID(ctx context.Context, client HTTPDoer, wikidataBase, musicBrainzBase, userAgent, provider string, req Request) (string, error) {
+	if qid := strings.TrimSpace(req.Identity.ArtistQID); qid != "" {
+		if !wikidataQIDPattern.MatchString(qid) {
+			return "", invalidProviderResponse(provider, errors.New("invalid artist Wikidata QID"))
+		}
+		if req.Identity.ArtistMBID != "" {
+			if err := requireArtistMBID(provider, req); err != nil {
+				return "", err
+			}
+		}
+		return qid, nil
+	}
+	if err := requireArtistMBID(provider, req); err != nil {
+		return "", err
+	}
+	return resolveWikidataQID(ctx, client, musicBrainzBase, userAgent, provider, req.Identity.ArtistMBID)
 }
 
 type musicBrainzArtistRelation struct {
@@ -354,28 +436,133 @@ func wikidataClaimValues(entity wikidataEntity, property, valueType string) ([]j
 }
 
 func wikidataBirthDate(entity wikidataEntity, provider string) (string, error) {
-	values, err := wikidataClaimValues(entity, "P569", "time")
+	return wikidataDateClaim(entity, "P569", provider)
+}
+
+func wikidataDateClaim(entity wikidataEntity, property, provider string) (string, error) {
+	values, err := wikidataClaimValues(entity, property, "time")
 	if err != nil {
 		return "", invalidProviderResponse(provider, err)
 	}
 	for _, raw := range values {
 		var value struct {
-			Time string `json:"time"`
+			Time      string `json:"time"`
+			Precision int    `json:"precision"`
 		}
 		if err := json.Unmarshal(raw, &value); err != nil {
-			return "", invalidProviderResponse(provider, errors.New("invalid Wikidata birth time"))
+			return "", invalidProviderResponse(provider, errors.New("invalid Wikidata date"))
 		}
 		match := wikidataTimePattern.FindStringSubmatch(value.Time)
 		if match == nil {
-			return "", invalidProviderResponse(provider, errors.New("invalid Wikidata birth date"))
+			return "", invalidProviderResponse(provider, errors.New("invalid Wikidata date"))
 		}
 		date := strings.TrimPrefix(match[1], "+")
 		if _, err := time.Parse("2006-01-02", date); err != nil {
-			return "", invalidProviderResponse(provider, errors.New("invalid Wikidata birth date"))
+			if value.Precision >= 9 && len(date) >= 4 {
+				return date[:4], nil
+			}
+			return "", invalidProviderResponse(provider, errors.New("invalid Wikidata date"))
 		}
 		return date, nil
 	}
 	return "", nil
+}
+
+func wikidataURLClaim(entity wikidataEntity, property string) (string, error) {
+	values, err := wikidataClaimValues(entity, property, "string")
+	if err != nil {
+		return "", invalidProviderResponse("Wikidata", err)
+	}
+	for _, raw := range values {
+		var website string
+		if err := json.Unmarshal(raw, &website); err != nil {
+			return "", invalidProviderResponse("Wikidata", errors.New("invalid Wikidata website"))
+		}
+		parsed, err := url.Parse(strings.TrimSpace(website))
+		if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.User != nil {
+			continue
+		}
+		return parsed.String(), nil
+	}
+	return "", nil
+}
+
+// wikipediaExtract follows the exact entity's sitelink. It is deliberately
+// best-effort: a missing article must not discard structured artist facts.
+func (p *WikidataProvider) wikipediaExtract(ctx context.Context, client HTTPDoer, qid, language string) (string, string, error) {
+	entity, err := fetchWikidataEntity(ctx, client, p.baseURL, p.userAgent, "Wikidata", qid, "sitelinks")
+	if err != nil {
+		return "", "", err
+	}
+	languages := []string{"zh", "en"}
+	if strings.HasPrefix(strings.ToLower(language), "zh") {
+		languages = []string{"zh", "en"}
+	} else if language != "" {
+		languages = []string{strings.ToLower(language), "en"}
+	}
+	var site wikidataSite
+	for _, lang := range languages {
+		if candidate := entity.Sitelinks[lang+"wiki"]; strings.TrimSpace(candidate.Title) != "" {
+			site = candidate
+			break
+		}
+	}
+	if site.Title == "" {
+		return "", "", &ProviderError{Provider: "Wikipedia", Kind: ErrorNotFound, Err: errors.New("artist has no Wikipedia article")}
+	}
+	lang := strings.TrimSuffix(site.Site, "wiki")
+	if lang == "" {
+		lang = languages[0]
+	}
+	base := "https://" + lang + ".wikipedia.org"
+	query := url.Values{
+		"action":      {"query"},
+		"prop":        {"extracts|info"},
+		"exintro":     {"1"},
+		"explaintext": {"1"},
+		"inprop":      {"url"},
+		"redirects":   {"1"},
+		"titles":      {site.Title},
+		"format":      {"json"},
+	}
+	endpoint, err := providerURL(base+"/w/api.php", query)
+	if err != nil {
+		return "", "", err
+	}
+	request, err := http.NewRequest(http.MethodGet, endpoint.String(), nil)
+	if err != nil {
+		return "", "", invalidProviderResponse("Wikipedia", errors.New("invalid Wikipedia request"))
+	}
+	request.Header.Set("User-Agent", p.userAgent)
+	request.Header.Set("Accept", "application/json")
+	var response struct {
+		Error *mediaWikiAPIError `json:"error"`
+		Query *struct {
+			Pages map[string]struct {
+				Extract string `json:"extract"`
+				FullURL string `json:"fullurl"`
+				Missing *bool  `json:"missing"`
+				Title   string `json:"title"`
+			} `json:"pages"`
+		} `json:"query"`
+	}
+	if err := doProviderJSON(ctx, client, request, &response); err != nil {
+		return "", "", err
+	}
+	if response.Error != nil || response.Query == nil {
+		return "", "", invalidProviderResponse("Wikipedia", errors.New("Wikipedia API error"))
+	}
+	for _, page := range response.Query.Pages {
+		text := strings.TrimSpace(page.Extract)
+		if page.Missing != nil || text == "" {
+			continue
+		}
+		if page.FullURL != "" {
+			return text, page.FullURL, nil
+		}
+		return text, base + "/wiki/" + url.PathEscape(page.Title), nil
+	}
+	return "", "", &ProviderError{Provider: "Wikipedia", Kind: ErrorNotFound, Err: errors.New("Wikipedia article has no intro")}
 }
 
 func decodeWikidataCountryID(raw json.RawMessage) (string, bool, error) {

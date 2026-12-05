@@ -23,6 +23,12 @@ func TestCacheArtistImageVerifiesBytesAndIdentity(t *testing.T) {
 	requests := 0
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests++
+		if r.Header.Get("User-Agent") == "" || !strings.HasPrefix(r.Header.Get("Accept"), "image/") {
+			t.Errorf("image request is not identified: UA=%q Accept=%q", r.Header.Get("User-Agent"), r.Header.Get("Accept"))
+		}
+		if r.Header.Get("Referer") != "https://source.example.test/" {
+			t.Errorf("image Referer=%q", r.Header.Get("Referer"))
+		}
 		w.Header().Set("Content-Type", "image/png")
 		_, _ = w.Write(encoded.Bytes())
 	}))
@@ -31,7 +37,7 @@ func TestCacheArtistImageVerifiesBytesAndIdentity(t *testing.T) {
 	pool := NewPool(nil)
 	answer := ArtistImage{
 		URL: srv.URL + "/portrait.png", ThumbnailURL: srv.URL + "/thumb.png",
-		Width: 3, Height: 2, Author: "Photographer", License: "CC BY 4.0", SourcePage: srv.URL + "/source",
+		Width: 3, Height: 2, Author: "Photographer", License: "CC BY 4.0", SourcePage: "https://source.example.test/artwork",
 	}
 	got, err := CacheArtistImage(context.Background(), client, pool, "source-a", "artist-a", "Wikimedia Commons", answer)
 	if err != nil {
@@ -41,7 +47,7 @@ func TestCacheArtistImageVerifiesBytesAndIdentity(t *testing.T) {
 	if got.ContentSHA256 != hex.EncodeToString(sum[:]) || got.LocalPath != "" || got.Kind != GalleryAvatar {
 		t.Fatalf("imported=%+v", got)
 	}
-	if got.Provenance.Author != answer.Author || got.Provenance.License != answer.License || got.Provenance.Native {
+	if got.Width != 3 || got.Height != 2 || got.Provenance.Author != answer.Author || got.Provenance.License != answer.License || got.Provenance.Native {
 		t.Fatalf("provenance=%+v", got.Provenance)
 	}
 	if requests != 1 {

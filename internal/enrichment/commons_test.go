@@ -65,7 +65,7 @@ func TestCommonsProviderResolvesP18AndReturnsImage(t *testing.T) {
 			t.Errorf("Commons request=%s %s UA=%q", r.Method, r.URL.String(), r.Header.Get("User-Agent"))
 		}
 		query := r.URL.Query()
-		if query.Get("action") != "query" || query.Get("titles") != "File:"+commonsTestFile || query.Get("prop") != "imageinfo" || query.Get("iiprop") != "url|extmetadata|size" || query.Get("iiurlwidth") != "1200" || query.Get("format") != "json" {
+		if query.Get("action") != "query" || query.Get("titles") != "File:"+commonsTestFile || query.Get("prop") != "imageinfo" || query.Get("iiprop") != "url|extmetadata|size|mime" || query.Get("iiurlwidth") != "1200" || query.Get("format") != "json" {
 			t.Errorf("Commons query=%v", query)
 		}
 		for _, encoded := range []string{"%26", "%23", "%28", "%29", "%7C"} {

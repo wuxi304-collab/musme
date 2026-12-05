@@ -16,7 +16,8 @@ import (
 )
 
 var (
-	ErrOffline = errors.New("enrichment: offline and no cached answer")
+	ErrOffline        = errors.New("enrichment: offline and no cached answer")
+	ErrArtistIdentity = errors.New("enrichment: artist identity needs confirmation")
 )
 
 type RetryConfig struct {
@@ -225,6 +226,42 @@ func (s *Service) ArtistImage(ctx context.Context, req Request) (Result[ArtistIm
 
 func (s *Service) LookupArtistImage(ctx context.Context, req Request) (Result[ArtistImage], bool, error) {
 	return lookupCached[ArtistImage](s, ctx, ArtistImageKind, req)
+}
+
+// ArtistImageSet explicitly discovers a gallery for an already-confirmed QID
+// or MBID. It does not use the automatic single-answer cache or accept review
+// candidates. Each answer still has to pass exact identity matching.
+func (s *Service) ArtistImageSet(ctx context.Context, req Request) ([]Answer[ArtistImage], error) {
+	if req.Identity.ArtistQID == "" && req.Identity.ArtistMBID == "" {
+		return nil, ErrArtistIdentity
+	}
+	if err := ValidateRequest(ArtistImageKind, req); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	var provider ArtistImageSetProvider
+	for _, candidate := range s.providers[ArtistImageKind] {
+		if setProvider, ok := candidate.(ArtistImageSetProvider); ok {
+			provider = setProvider
+			break
+		}
+	}
+	s.mu.Unlock()
+	if provider == nil {
+		return nil, nil
+	}
+	answers, err := provider.ArtistImages(ctx, req, s.http)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Answer[ArtistImage], 0, len(answers))
+	for _, answer := range answers {
+		match := MatchCandidate(ArtistImageKind, req, answer.Candidate)
+		if match.Decision == AutoApply {
+			out = append(out, answer)
+		}
+	}
+	return out, nil
 }
 
 func (s *Service) ArtistProfile(ctx context.Context, req Request) (Result[ArtistProfile], error) {
@@ -568,7 +605,9 @@ func cacheKey(kind Kind, req Request) string {
 		Duration int64    `json:"duration"`
 		Track    int      `json:"track"`
 		Tags     []string `json:"tags"`
-	}{kind, identity, req.Title, req.Artist, req.Album, sortedCopy(req.Artists), sortedCopy(req.Aliases), req.DurationMS, req.TrackNumber, sortedCopy(req.VersionTags)}
+		FullBio  bool     `json:"fullBiography,omitempty"`
+		Language string   `json:"language,omitempty"`
+	}{kind, identity, req.Title, req.Artist, req.Album, sortedCopy(req.Artists), sortedCopy(req.Aliases), req.DurationMS, req.TrackNumber, sortedCopy(req.VersionTags), req.IncludeBiography, req.Language}
 	data, _ := json.Marshal(payload)
 	sum := sha256.Sum256(data)
 	return string(kind) + "\x00v1\x00" + req.Identity.TrackID + "\x00" + hex.EncodeToString(sum[:])

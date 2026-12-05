@@ -277,9 +277,12 @@ func (a *app) artistHeader(c *ui.Context, d *artistData) {
 				}
 			}
 			ui.Text(c, strings.Join(meta, " · ")).FontSize(typeCaption).TextColor(p.muted)
-			if hasProfile && strings.TrimSpace(prof.Biography) != "" {
-				ui.Text(c, prof.Biography).FontSize(typeCaption).TextColor(p.muted).MaxLines(3).LineHeight(1.5)
+			var contextTrack *music.Track
+			if len(songs) > 0 {
+				contextTrack = &songs[0]
+				a.ensureArtistInfo(contextTrack, *ar)
 			}
+			a.artistInfoPanel(c, lib.id, *ar, contextTrack, false)
 			ui.Row(c).Gap(10).Margin(space3, 0, 0, 0).Children(func() {
 				if len(songs) > 0 {
 					a.playButtons(c, songs)

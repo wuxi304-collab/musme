@@ -407,7 +407,7 @@ func requireMediaWikiError(t *testing.T, err error, kind ErrorKind) *ProviderErr
 
 func TestWikidataProviderRequirements(t *testing.T) {
 	provider, _ := NewWikidataProvider("musme/1.0 (test@example.invalid)")
-	if provider.Info().Name != "Wikidata" || !reflect.DeepEqual(provider.Info().Requirements, []Requirement{NeedArtistMBID}) {
+	if provider.Info().Name != "Wikidata" || !reflect.DeepEqual(provider.Info().Requirements, []Requirement{}) {
 		t.Fatalf("info=%+v", provider.Info())
 	}
 }

@@ -11,6 +11,7 @@ import (
 	_ "image/png"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -41,9 +42,24 @@ func CacheArtistImage(ctx context.Context, client HTTPDoer, pool *Pool, source, 
 	if err := ctx.Err(); err != nil {
 		return GalleryImage{}, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, answer.URL, nil)
+	downloadURL := answer.URL
+	if answer.ThumbnailURL != "" {
+		// Commons thumbnails are bounded and are what the gallery displays.
+		// The original URL remains the source of record.
+		downloadURL = answer.ThumbnailURL
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL, nil)
 	if err != nil {
 		return GalleryImage{}, err
+	}
+	// upload.wikimedia.org rejects requests without an identifying UA. Keep
+	// this generic for other image hosts, and never forward cookies or tokens.
+	req.Header.Set("User-Agent", "musme/2.0 (https://github.com/egoist/mygo-music)")
+	req.Header.Set("Accept", "image/jpeg,image/png,image/webp,image/*,*/*;q=0.8")
+	if answer.SourcePage != "" {
+		if source, parseErr := url.Parse(answer.SourcePage); parseErr == nil && source.Scheme == "https" && source.Host != "" {
+			req.Header.Set("Referer", source.Scheme+"://"+source.Host+"/")
+		}
 	}
 	response, err := client.Do(req)
 	if err != nil {
@@ -61,17 +77,17 @@ func CacheArtistImage(ctx context.Context, client HTTPDoer, pool *Pool, source, 
 	if len(data) > maxImageBytes {
 		return GalleryImage{}, ErrBodyTooLarge
 	}
-	kind := http.DetectContentType(data)
-	switch kind {
+	contentType := http.DetectContentType(data)
+	switch contentType {
 	case "image/jpeg", "image/png", "image/webp":
 	default:
-		return GalleryImage{}, fmt.Errorf("%w: unsupported image content %q", ErrInvalidGalleryImage, kind)
+		return GalleryImage{}, fmt.Errorf("%w: unsupported image content %q", ErrInvalidGalleryImage, contentType)
 	}
 	config, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || config.Width <= 0 || config.Height <= 0 || int64(config.Width)*int64(config.Height) > 40<<20 {
 		return GalleryImage{}, fmt.Errorf("%w: invalid image dimensions", ErrInvalidGalleryImage)
 	}
-	if answer.Width > 0 && answer.Height > 0 && (config.Width != answer.Width || config.Height != answer.Height) {
+	if answer.ThumbnailURL == "" && answer.Width > 0 && answer.Height > 0 && (config.Width != answer.Width || config.Height != answer.Height) {
 		return GalleryImage{}, fmt.Errorf("%w: provider dimensions do not match downloaded bytes", ErrInvalidGalleryImage)
 	}
 	if _, _, err := image.Decode(bytes.NewReader(data)); err != nil {
@@ -79,13 +95,21 @@ func CacheArtistImage(ctx context.Context, client HTTPDoer, pool *Pool, source, 
 	}
 	sum := sha256.Sum256(data)
 	stamp := time.Now().UTC()
+	kind := GalleryAvatar
+	if answer.Type == string(GalleryStage) {
+		kind = GalleryStage
+	} else if answer.Type == string(GalleryBanner) {
+		kind = GalleryBanner
+	} else if answer.Type == string(GalleryOther) {
+		kind = GalleryOther
+	}
 	image := GalleryImage{
-		Source: source, ArtistID: artistID, Kind: GalleryAvatar,
+		Source: source, ArtistID: artistID, Kind: kind,
 		URL: answer.URL, ThumbnailURL: answer.ThumbnailURL,
 		Creator: answer.Author, License: answer.License, SourcePage: answer.SourcePage,
 		Provider: provider, ContentSHA256: hex.EncodeToString(sum[:]),
 		Width: config.Width, Height: config.Height, AddedAt: stamp, RecencyAt: stamp,
-		Provenance: Provenance{Provider: provider, SourceURL: answer.SourcePage, Author: answer.Author, License: answer.License, RetrievedAt: stamp},
+		Provenance: Provenance{Provider: provider, SourceURL: answer.SourcePage, Author: answer.Author, License: answer.License, LicenseURL: answer.LicenseURL, RetrievedAt: stamp},
 	}
 	if err := pool.Add(image); err != nil {
 		return GalleryImage{}, err
