@@ -1,0 +1,23 @@
+{
+  "id": "musicdl-netease",
+  "name": "NetEase Cloud · music-dl",
+  "version": "0.1.0",
+  "main": "index.js",
+  "playback": "stream",
+  "permissions": {
+    "process": ["bin/musicdl-netease-*"]
+  },
+  "requestHeaders": [],
+  "settings": [
+    {
+      "key": "cookie",
+      "label": "NetEase Cookie (optional)",
+      "help": "Stored encrypted by MusMe. Needed for some accounts and higher quality; never included in search results or logs.",
+      "type": "password",
+      "link": "https://music.163.com/"
+    }
+  ],
+  "navigation": [
+    { "builtin": "home" }
+  ]
+}

@@ -4,3 +4,9 @@ mygo_windows_*.syso
 /mygo-music
 /node_modules/
 /.tmp/
+/.workbuddy-ai/
+/plugins/*/bin/
+/cmd/musicdl-netease/musicdl-netease
+/cmd/musicdl-netease/musicdl-netease.exe
+__pycache__/
+*.pyc
