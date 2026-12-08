@@ -180,7 +180,7 @@ func TestLookupReviewRequiresDurableAcceptance(t *testing.T) {
 		Provenance: lookupTestProvenance(),
 	}
 	putLookupTestAnswer(t, cache.base, LyricsKind, req, want)
-	service, provider, audit := newLookupTestService(t, cache, state)
+	service, _, _ := newLookupTestService(t, cache, state)
 
 	result, accepted, err := service.LookupLyrics(context.Background(), req)
 	requireHiddenLookup(t, result, accepted, err, Lyrics{})
@@ -207,7 +207,7 @@ func TestLookupReviewRequiresDurableAcceptance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service, provider, audit = newLookupTestService(t, cache, reloaded)
+	service, provider, audit := newLookupTestService(t, cache, reloaded)
 	result, accepted, err = service.LookupLyrics(context.Background(), req)
 	requireAcceptedLookup(t, result, accepted, err, want)
 	if result.Match.Decision != Review {

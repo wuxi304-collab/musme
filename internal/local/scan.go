@@ -240,14 +240,9 @@ func (s *Source) scan(ctx context.Context, gen int64, folders []string) {
 	s.publishWithGhosts(gen, current, ghosts, true, newTracks...)
 }
 
-// publish makes the entries what's listed, and says so, unless a newer scan has
-// taken over. The last one of a scan ends it.
-func (s *Source) publish(gen int64, entries map[string]entry, last bool) {
-	s.publishWithGhosts(gen, entries, nil, last)
-}
-
-// publishWithGhosts is publish, with the tracks whose files are away kept
-// resolvable but unlisted.
+// publishWithGhosts makes the entries what's listed, and says so, unless a
+// newer scan has taken over; the tracks whose files are away are kept
+// resolvable but unlisted. The last one of a scan ends it.
 func (s *Source) publishWithGhosts(gen int64, entries map[string]entry, ghosts []entry, last bool, newTracks ...string) {
 	all := make([]entry, 0, len(entries)+len(ghosts))
 	for _, e := range entries {

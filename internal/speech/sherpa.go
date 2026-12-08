@@ -12,6 +12,8 @@ import (
 	"github.com/ebitengine/purego"
 )
 
+//lint:file-ignore U1000 The C structs below mirror sherpa-onnx's C API field for field; fields the app leaves zero still give C its layout.
+
 // The structs of sherpa-onnx's C API (sherpa-onnx/c-api/c-api.h) that the
 // app fills, field for field, as of the version it ships (scripts/sherpa).
 // A field the app leaves zero is still there: C reads the structs by their

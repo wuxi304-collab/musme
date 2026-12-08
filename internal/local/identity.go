@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 )
 
@@ -182,14 +181,4 @@ func carryIdentity(e *entry, was *entry) {
 		e.Version = was.Version + 1
 		e.RecordingID = now
 	}
-}
-
-// sampleOfFile reads the sample a file's FileID is made from.
-func sampleOfFile(path string, size int64) string {
-	f, err := os.Open(path)
-	if err != nil {
-		return ""
-	}
-	defer f.Close()
-	return sampleHash(f, size)
 }

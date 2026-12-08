@@ -167,7 +167,6 @@ type app struct {
 	homeSignalOpen  bool // Listening Home's Signal popover shows
 	homeInsightOpen bool // Listening Home's library audit details are expanded
 	labAdvanced     bool
-	homeShelf       string
 	mutedFrom       float64
 
 	rowBars barState

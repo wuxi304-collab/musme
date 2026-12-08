@@ -439,28 +439,29 @@ func wikidataDateClaim(entity wikidataEntity, property, provider string) (string
 	if err != nil {
 		return "", invalidProviderResponse(provider, err)
 	}
-	for _, raw := range values {
-		var value struct {
-			Time      string `json:"time"`
-			Precision int    `json:"precision"`
-		}
-		if err := json.Unmarshal(raw, &value); err != nil {
-			return "", invalidProviderResponse(provider, errors.New("invalid Wikidata date"))
-		}
-		match := wikidataTimePattern.FindStringSubmatch(value.Time)
-		if match == nil {
-			return "", invalidProviderResponse(provider, errors.New("invalid Wikidata date"))
-		}
-		date := strings.TrimPrefix(match[1], "+")
-		if _, err := time.Parse("2006-01-02", date); err != nil {
-			if value.Precision >= 9 && len(date) >= 4 {
-				return date[:4], nil
-			}
-			return "", invalidProviderResponse(provider, errors.New("invalid Wikidata date"))
-		}
-		return date, nil
+	if len(values) == 0 {
+		return "", nil
 	}
-	return "", nil
+	raw := values[0]
+	var value struct {
+		Time      string `json:"time"`
+		Precision int    `json:"precision"`
+	}
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return "", invalidProviderResponse(provider, errors.New("invalid Wikidata date"))
+	}
+	match := wikidataTimePattern.FindStringSubmatch(value.Time)
+	if match == nil {
+		return "", invalidProviderResponse(provider, errors.New("invalid Wikidata date"))
+	}
+	date := strings.TrimPrefix(match[1], "+")
+	if _, err := time.Parse("2006-01-02", date); err != nil {
+		if value.Precision >= 9 && len(date) >= 4 {
+			return date[:4], nil
+		}
+		return "", invalidProviderResponse(provider, errors.New("invalid Wikidata date"))
+	}
+	return date, nil
 }
 
 func wikidataURLClaim(entity wikidataEntity, property string) (string, error) {
