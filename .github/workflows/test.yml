@@ -1,11 +1,12 @@
-# Runs the tests on every push to main and every pull request, on Linux and
-# on macOS, since some tests, like the notch's, only run on macOS and skip
-# elsewhere.
+# Runs the tests on every push to the development branch and every pull
+# request, on Linux, macOS and Windows, since some tests, like the notch's,
+# only run on macOS, and others, like the wallpaper's and the output
+# device's, only on Windows.
 name: Test
 
 on:
   push:
-    branches: [main]
+    branches: [main, musme/native-2.0]
   pull_request:
 
 permissions:
@@ -20,12 +21,17 @@ jobs:
   test:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    # The steps are written for bash, which Windows runners have through Git.
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       matrix:
         include:
           - { name: Linux, os: ubuntu-latest }
           - { name: macOS, os: macos-latest }
+          - { name: Windows, os: windows-latest }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -47,9 +53,12 @@ jobs:
           key: test-go-${{ matrix.name }}-${{ hashFiles('go.mod', 'go.sum') }}
           restore-keys: test-go-${{ matrix.name }}-
       - name: Build
-        run: go build -o /dev/null .
+        run: go build -o "$RUNNER_TEMP/musme-build" .
       # gofmt and vet look at musme's own code; vendor/ is MyGo's and others'.
+      # Formatting is the same on every system, and Windows checks the files
+      # out with CRLF, which gofmt would report, so Linux alone checks it.
       - name: Format
+        if: runner.os == 'Linux'
         run: |
           unformatted=$(gofmt -l cmd internal *.go)
           if [ -n "$unformatted" ]; then
