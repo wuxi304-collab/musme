@@ -233,8 +233,9 @@ opens the library again and gets the same IDs back.
   app is not running and it is adopted on the next scan; move it twice between
   scans and only the second position is seen, which is still correct. But a file
   moved *and* edited in between is a new track, because its bytes changed.
-* **The ghost cap is by inspection.** `pruneGhosts` keeps the newest 2000; there
-  is no test for it, because a test would be an assertion about a list.
+* **The ghost cap.** `pruneGhosts` keeps the newest 2000;
+  `TestPruneGhostsKeepsTheNewest` checks that it drops the oldest ones, not
+  the newest.
 * **A re-encode is a different track.** Without `Fingerprint` there is nothing
   to recognise the same performance in different bytes, and guessing from
   `RecordingID` is exactly the merge this design refuses to do.
@@ -262,3 +263,18 @@ only read: `300 tracks`, `.mp3 50 / .flac 231 / .m4a 19`, and the scan reported
 `archive/FILE_INTEGRITY_DIFF.md`; the difference is not silently treated as the same
 baseline. No file in `C:\Users\wuxi3\Desktop\music` was renamed, moved,
 re-encoded or retagged by any of these tests.
+
+## 11. A file back as it left (2026-12-08)
+
+A scan reads again only what changed, by size and modification time. A path
+whose track was a ghost kept the ghost entry when its file came back with the
+size and time it had left with — a drive plugged in again, a file restored
+from a backup — so the song stayed unlisted and `Unavailable` for good, though
+its ID, likes and playlists were intact. `TestOfflineTrackKeepsHistory` failed
+now and then for this reason: rewriting the file within the file system's
+timestamp granularity gave it the same time.
+
+The scan now clears the ghost mark of every path whose file it finds, and
+saves the index when it did. `TestTrackBackUnchangedIsListedAgain` covers it
+deterministically, with `os.Chtimes` putting the old time back, and checks the
+track, its like and the saved index after a restart.

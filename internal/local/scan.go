@@ -180,11 +180,22 @@ func (s *Source) scan(ctx context.Context, gen int64, folders []string) {
 	claim := newClaim(ghostFileIDs(prev, present))
 	var fresh []found
 	sidecarMoved := false
+	// returned is set when a file is back where its track was away from.
+	returned := false
 	covers := map[string]bool{}
 	for _, f := range files {
 		old := prev.byPath[f.path]
 		if old != nil {
-			current[f.path] = old.entry
+			e := old.entry
+			// The file is here, so its track is not away any more, even when
+			// it came back as it left, with the size and time it had: a
+			// drive plugged in again, a file restored from a backup. Kept
+			// as it was, the entry would stay away and unlisted for good.
+			if e.Ghost {
+				e.Ghost, e.Gone = false, 0
+				returned = true
+			}
+			current[f.path] = e
 			f.was = &old.entry
 		}
 		// A file whose identity was never worked out is read again, which is
@@ -196,14 +207,14 @@ func (s *Source) scan(ctx context.Context, gen int64, folders []string) {
 			continue
 		}
 		if old.Sidecar != f.sidecar {
-			e := old.entry
+			e := current[f.path]
 			e.Sidecar = f.sidecar
 			current[f.path] = e
 			sidecarMoved = true
 		}
 	}
 	ghosts := newGhosts(prev, present, time.Now())
-	if len(ghosts) > 0 || sidecarMoved {
+	if len(ghosts) > 0 || sidecarMoved || returned {
 		s.publishWithGhosts(gen, current, ghosts, false)
 	}
 
@@ -229,7 +240,7 @@ func (s *Source) scan(ctx context.Context, gen int64, folders []string) {
 	if ctx.Err() != nil {
 		return
 	}
-	if len(fresh) > 0 || len(ghosts) > 0 || sidecarMoved || s.indexDirty {
+	if len(fresh) > 0 || len(ghosts) > 0 || sidecarMoved || returned || s.indexDirty {
 		if err := s.saveIndex(current, ghosts); err != nil {
 			s.indexDirty = true
 		} else {
