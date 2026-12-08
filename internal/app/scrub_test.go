@@ -82,7 +82,11 @@ func TestScrubCancelDoesNotSeek(t *testing.T) {
 	tt.CancelPress()
 	tt.Frame()
 	tt.Frame()
-	if pos := a.pl.Position(); pos != before {
+	// The output keeps playing while the test runs, so the position moves
+	// on by a few milliseconds of the wall clock; comparing it for equality
+	// failed on slower runners. A seek would land at 25% or 75% of the
+	// 200-second song, far past this margin.
+	if pos := a.pl.Position(); pos < before || pos > before+2*time.Second {
 		t.Fatalf("cancelled drag sought from %v to %v", before, pos)
 	}
 	if a.pl.Current().ID != "7" {

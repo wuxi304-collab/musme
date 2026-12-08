@@ -5,6 +5,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -275,24 +276,36 @@ func TestStageMeasuresWordsInTheirLanguage(t *testing.T) {
 	// The accessible box is the width of the row, not of the glyphs: look at
 	// the ink to see how wide the text was really drawn.
 	img := tt.Image()
+	// The rightmost ink of any row: the first row with ink in it may hold
+	// only the top of an early glyph, which made the width depend on the
+	// shapes of the font.
 	var drawn float32
 	for y := 0; y < img.Bounds().Dy(); y++ {
 		for x := img.Bounds().Dx() - 1; x >= 0; x-- {
 			r, _, _, _ := img.RGBAAt(x, y).RGBA()
 			if r > 0xbbbb {
-				drawn = float32(x + 1)
+				drawn = max(drawn, float32(x+1))
 				break
 			}
 		}
-		if drawn > 0 {
-			break
-		}
 	}
 	if drawn <= 0 {
+		// A runner without a Japanese font, like a bare Linux CI image,
+		// has nothing to draw the line with; that says nothing of Stage.
+		if runtime.GOOS != "windows" {
+			t.Skip("no font on this machine draws the Japanese line")
+		}
 		t.Fatal("the Japanese line was not drawn")
 	}
+	// Only Windows' Japanese fonts draw kana narrower when told the text is
+	// Japanese; Noto CJK on Linux and Hiragino on macOS give kana the same
+	// cell either way, so there the difference cannot show and only the ink
+	// below is checked.
 	if naive <= measured*1.1 {
-		t.Fatalf("language made no difference: ja=%g, default=%g", measured, naive)
+		if runtime.GOOS == "windows" {
+			t.Fatalf("language made no difference: ja=%g, default=%g", measured, naive)
+		}
+		t.Logf("this machine's fonts draw the line alike in either language: ja=%g, default=%g", measured, naive)
 	}
 	if abs32(measured-drawn) > 6 {
 		t.Fatalf("measured %g, but the stage draws %g of ink", measured, drawn)

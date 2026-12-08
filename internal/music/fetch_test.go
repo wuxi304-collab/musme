@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -88,5 +90,27 @@ func TestSizedImageFillsItsPlaceholder(t *testing.T) {
 		if got := SizedImage(c.in, c.px); got != c.want {
 			t.Errorf("SizedImage(%q, %d) = %q, want %q", c.in, c.px, got, c.want)
 		}
+	}
+}
+
+// A relative path's file:// URL names the same file, on every system. The
+// leading slash FileURL adds for C:/ made testdata/seek.mp3 into
+// /testdata/seek.mp3 on macOS and Linux, and the player tests could not open
+// their own files there.
+func TestFileURLOfRelativePath(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "testdata"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "testdata", "a.mp3"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	path, ok := PathOf(FileURL(filepath.Join("testdata", "a.mp3")))
+	if !ok {
+		t.Fatal("not a file URL")
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != "x" {
+		t.Fatalf("%s does not name the file: %v", path, err)
 	}
 }
