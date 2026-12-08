@@ -1,6 +1,7 @@
 package local
 
 import (
+	"cmp"
 	"log"
 	"slices"
 	"time"
@@ -49,7 +50,7 @@ func pruneGhosts(ghosts []entry) []entry {
 	if len(ghosts) <= maxGhosts {
 		return ghosts
 	}
-	slices.SortFunc(ghosts, func(a, b entry) int { return int(b.Gone - a.Gone) })
+	slices.SortFunc(ghosts, func(a, b entry) int { return cmp.Compare(b.Gone, a.Gone) })
 	return ghosts[:maxGhosts]
 }
 

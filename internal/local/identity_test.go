@@ -2,6 +2,7 @@ package local
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -257,6 +258,90 @@ func TestOfflineTrackKeepsHistory(t *testing.T) {
 	}
 	if recent, _ := s.Recent(); len(recent) != 1 || recent[0].Unavailable {
 		t.Errorf("recent: %+v", recent)
+	}
+}
+
+// A file that comes back as it left, with its size and modification time,
+// is listed again. A drive plugged back in or a file restored from a backup
+// does that; the scan took the file for unchanged and kept the away entry it
+// had for the path, so the song stayed unavailable for good.
+func TestTrackBackUnchangedIsListedAgain(t *testing.T) {
+	dir := t.TempDir()
+	data := mp3With(t, [2]string{"TIT2", "Song"}, [2]string{"TPE1", "Art"})
+	path := write(t, filepath.Join(dir, "song.mp3"), data)
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dataDir := t.TempDir()
+	s := New(dataDir)
+	s.AddFolders(dir)
+	wait(t, s)
+	song := songNamed(t, s, "Song")
+	if err := s.Like(song.ID, true); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	rescan(t, s)
+	if got := s.TrackCount(); got != 0 {
+		t.Fatalf("%d tracks listed while the file is away", got)
+	}
+
+	write(t, path, data)
+	if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	rescan(t, s)
+	check := func(s *Source, when string) {
+		t.Helper()
+		if got := s.TrackCount(); got != 1 {
+			t.Fatalf("%s: %d tracks listed, want the one back", when, got)
+		}
+		back := songNamed(t, s, "Song")
+		if back.ID != song.ID || back.Unavailable {
+			t.Fatalf("%s: back as %q (unavailable %v), was %q", when, back.ID, back.Unavailable, song.ID)
+		}
+		if liked, _ := s.Liked(0); len(liked.Tracks) != 1 || liked.Tracks[0].ID != song.ID || liked.Tracks[0].Unavailable {
+			t.Fatalf("%s: liked: %+v", when, liked.Tracks)
+		}
+	}
+	check(s, "after the rescan")
+	// And the index says so too, for the next start.
+	again := New(dataDir)
+	wait(t, again)
+	check(again, "after a restart")
+}
+
+// Past maxGhosts, the tracks away the longest are dropped and the newest
+// kept, so a library that keeps losing files does not grow without end, and
+// a file that went away a moment ago can still come back to its likes.
+func TestPruneGhostsKeepsTheNewest(t *testing.T) {
+	ghosts := make([]entry, maxGhosts+5)
+	for i := range ghosts {
+		// Oldest first, as a long-running library would gather them.
+		ghosts[i] = entry{Path: fmt.Sprint(i), Ghost: true, Gone: int64(i + 1)}
+	}
+	kept := pruneGhosts(ghosts)
+	if len(kept) != maxGhosts {
+		t.Fatalf("%d ghosts kept, want %d", len(kept), maxGhosts)
+	}
+	gone := map[int64]bool{}
+	for _, e := range kept {
+		gone[e.Gone] = true
+	}
+	for i := int64(1); i <= 5; i++ {
+		if gone[i] {
+			t.Errorf("kept the ghost away since %d, one of the five oldest", i)
+		}
+	}
+	if !gone[int64(maxGhosts+5)] {
+		t.Error("dropped the newest ghost")
+	}
+	if few := pruneGhosts(ghosts[:3]); len(few) != 3 {
+		t.Errorf("%d of 3 ghosts kept under the cap", len(few))
 	}
 }
 

@@ -43,8 +43,19 @@ Plan: unified playback state machine with `Idle/Loading/Playing/Paused/Interrupt
 
 ### 2.3 Stable track IDs and incremental index
 
-**Status:** **FAIL** today — path-based IDs (`catalog.go:82-85,129`).  
-Plan described in `docs/archive/LIBRARY_AUDIT.md`: content/tag-derived IDs, alias migration, index version bump, rename regression test.
+**Status:** **PASS** for stable IDs (1.0.3) — see `docs/TRACK_ID_MIGRATION.md`.
+A track's ID is random and kept in `local/index.json`; a renamed or moved file
+is followed by its bytes (`FileID` + `RecordingID`), a file that is away stays
+as an unlisted ghost, and version 2 indexes migrate with a backup and
+`legacyId`. The tests are in `internal/local/identity_test.go`.
+
+Since: a file back exactly as it left (same size and modification time, as
+from a re-plugged drive or a backup) stays listed again with its likes —
+`TestTrackBackUnchangedIsListedAgain`; it used to stay a ghost for good.
+
+Still open: the index is rescanned as a whole rather than updated
+incrementally, and a re-encoded file is a new track (no acoustic
+fingerprint). The original plan is in `docs/archive/LIBRARY_AUDIT.md`.
 
 ## 3. P1 — professional audio
 
