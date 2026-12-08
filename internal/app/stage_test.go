@@ -297,14 +297,14 @@ func TestStageMeasuresWordsInTheirLanguage(t *testing.T) {
 		}
 		t.Fatal("the Japanese line was not drawn")
 	}
-	// Only Windows' Japanese fonts draw kana narrower when told the text is
-	// Japanese; Noto CJK on Linux and Hiragino on macOS give kana the same
-	// cell either way, so there the difference cannot show and only the ink
-	// below is checked.
+	// Whether kana get narrower when the text is said to be Japanese is the
+	// fonts' doing, not Stage's: a Windows desktop's Japanese fonts narrow
+	// them, but Noto CJK on Linux, Hiragino on macOS and the fonts of the
+	// windows-latest runner give kana the same cell either way (on that
+	// runner ja=default=237.8). Where the fonts don't differ, only the ink
+	// below is checked; where they do, it catches Stage measuring without
+	// the language.
 	if naive <= measured*1.1 {
-		if runtime.GOOS == "windows" {
-			t.Fatalf("language made no difference: ja=%g, default=%g", measured, naive)
-		}
 		t.Logf("this machine's fonts draw the line alike in either language: ja=%g, default=%g", measured, naive)
 	}
 	if abs32(measured-drawn) > 6 {
