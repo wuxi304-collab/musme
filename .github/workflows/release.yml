@@ -1,7 +1,8 @@
 # Pushing a tag such as v0.2.0 builds the apps of macOS, Windows and
-# Linux, signs them and their updates, and uploads them to a draft
-# release of the tag, which is published by hand: installed apps update
-# to it then. Running the workflow by hand, from the Actions tab or with
+# Linux, signs them and their updates when the signing secrets are set (see
+# RELEASING.md; without them the apps are signed ad hoc and do not update
+# themselves), and uploads them to a draft release of the tag, which is
+# published by hand: installed apps update to it then. Running the workflow by hand, from the Actions tab or with
 # `gh workflow run release.yml`, does the same for the version in
 # mygo.config.ts of the branch it runs on, tagging that commit when the tag
 # isn't there yet, and building the tag when it is.
@@ -106,16 +107,24 @@ jobs:
       # On Windows, mygo downloads NSIS when it is not installed.
       # The certificate signs the app; the notary profile, "notary" in
       # mygo.config.ts, notarizes its disk image. Both go in a keychain of the
-      # job, made the default one, where codesign and notarytool look.
+      # job, made the default one, where codesign and notarytool look. Each is
+      # optional: without the certificate the app is signed ad hoc, and
+      # without the Apple ID it is signed but not notarized.
       - name: Import the certificate and the notary credentials
+        id: macos-signing
         if: matrix.name == 'macOS'
         env:
           MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: |
+          if [ -z "$MACOS_CERTIFICATE" ] || [ -z "$MACOS_SIGNING_IDENTITY" ]; then
+            echo "::warning::MACOS_CERTIFICATE or MACOS_SIGNING_IDENTITY is not set: the macOS app is signed ad hoc and not notarized"
+            exit 0
+          fi
           keychain="$RUNNER_TEMP/signing.keychain-db"
           password="$(openssl rand -base64 24)"
           security create-keychain -p "$password" "$keychain"
@@ -128,10 +137,44 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
           security list-keychains -d user -s "$keychain" login.keychain
           security default-keychain -d user -s "$keychain"
+          echo "identity=$MACOS_SIGNING_IDENTITY" >> "$GITHUB_OUTPUT"
+          if [ -z "$APPLE_ID" ] || [ -z "$APPLE_TEAM_ID" ] || [ -z "$APPLE_APP_PASSWORD" ]; then
+            echo "::warning::APPLE_ID, APPLE_TEAM_ID or APPLE_APP_PASSWORD is not set: the macOS app is signed but not notarized"
+            echo "notarize=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           xcrun notarytool store-credentials notary --keychain "$keychain" \
             --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD"
+          echo "notarize=true" >> "$GITHUB_OUTPUT"
+      # With the updater's key pair, mygo uploads the builds and the signed
+      # update manifests itself. Without it the apps are built without
+      # updates, and their installers are uploaded to the draft release here.
       - name: Build and upload
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.draft-release.outputs.tag }}
+          MUSME_MACOS_SIGNING_IDENTITY: ${{ steps.macos-signing.outputs.identity }}
+          MUSME_UPDATER_PUBLIC_KEY: ${{ vars.MUSME_UPDATER_PUBLIC_KEY }}
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
-        run: go tool mygo build -platform "${{ matrix.platform }}" -upload
+          NOTARIZE: ${{ steps.macos-signing.outputs.notarize }}
+        run: |
+          flags=(-platform "${{ matrix.platform }}")
+          if [ -n "$MUSME_MACOS_SIGNING_IDENTITY" ] && [ "$NOTARIZE" != true ]; then
+            flags+=(-skip-notarize)
+          fi
+          if [ -n "$MUSME_UPDATER_PUBLIC_KEY" ] && [ -n "$MYGO_UPDATER_PRIVATE_KEY" ]; then
+            go tool mygo build "${flags[@]}" -upload
+            exit 0
+          fi
+          echo "::warning::MUSME_UPDATER_PUBLIC_KEY (variable) or MYGO_UPDATER_PRIVATE_KEY (secret) is not set: the apps are built without signed updates"
+          # Updates need both halves of the key pair; with one alone the
+          # apps are built without them.
+          unset MYGO_UPDATER_PRIVATE_KEY MUSME_UPDATER_PUBLIC_KEY
+          go tool mygo build "${flags[@]}"
+          shopt -s nullglob
+          files=(build/*/*.dmg build/*/*-setup-*.exe build/*/*.tar.gz build/*/*.deb build/*/*.rpm)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::the build made nothing to upload"
+            exit 1
+          fi
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
