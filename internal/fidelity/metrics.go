@@ -202,8 +202,6 @@ type metrics struct {
 	blockSamples    int
 	blockEnergies   []float64
 	shortEnergies   []float64
-	shortSum        float64
-	shortCount      int
 	spectrum        *spectral
 	tpHistory       [][]float64
 	tpPosition      []int

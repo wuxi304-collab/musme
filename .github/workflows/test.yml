@@ -67,5 +67,17 @@ jobs:
           fi
       - name: Vet
         run: go vet ./...
+      # staticcheck, pinned, configured by staticcheck.conf. One run looks at
+      # the code as Linux, Windows and macOS build it, so code only one
+      # system uses isn't taken for unused; Linux runs it for all three.
+      - name: Staticcheck
+        if: runner.os == 'Linux'
+        run: |
+          go install honnef.co/go/tools/cmd/staticcheck@2026.2.2
+          printf '%s\n' \
+            'linux: GOOS=linux GOARCH=amd64' \
+            'windows: GOOS=windows GOARCH=amd64' \
+            'darwin: GOOS=darwin GOARCH=arm64' |
+            "$(go env GOPATH)/bin/staticcheck" -matrix ./...
       - name: Test
         run: go test ./internal/... ./cmd/...

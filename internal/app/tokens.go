@@ -54,9 +54,6 @@ const (
 
 	// Hit targets. Pointer targets below this are a defect, not a style.
 	minHitTarget = 40
-
-	// Content widths.
-	readableMaxWidth = 720
 )
 
 // Motion durations. Hover and selection stay short; a page or shared element
@@ -91,13 +88,4 @@ func navWidthFor(w float32) float32 {
 		return sidebarCompact
 	}
 	return sidebarWide
-}
-
-// pagePadding returns the horizontal page padding for a window width: the
-// wide padding when there is room, the tight one when there is not.
-func pagePadding(w float32) float32 {
-	if w-navWidthFor(w) < 720 {
-		return pagePaddingTight
-	}
-	return pagePaddingWide
 }

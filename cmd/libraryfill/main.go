@@ -1021,10 +1021,9 @@ func embeddedTimedLyrics(path string) bool {
 		return false
 	}
 	defer f.Close()
-	head := make([]byte, 0)
 	buf := make([]byte, 256<<10)
 	n, _ := io.ReadFull(f, buf)
-	head = buf[:n]
+	head := buf[:n]
 	if !bytes.Contains(head, []byte("LYRICS")) && !bytes.Contains(head, []byte("USLT")) && !bytes.Contains(head, []byte("©lyr")) {
 		return false
 	}

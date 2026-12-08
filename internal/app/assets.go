@@ -59,7 +59,6 @@ var (
 	brandMark    = designSVG("brand-mark.svg")
 	wordmark     = designBitmap("wordmark.png")
 	wordmarkDark = darkWordmark()
-	appIconPNG   = designBitmap("app-icon.png")
 	coverBlank   = designSVG("cover-placeholder.svg")
 	headerLight  = designSVG("header-wave-light.svg")
 	headerDark   = designSVG("header-wave-dark.svg")
