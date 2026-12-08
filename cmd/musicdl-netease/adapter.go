@@ -84,9 +84,9 @@ func (a *adapter) handle(req Request) (Response, error) {
 			return Response{}, &callFailure{code: "unavailable", message: "no such NetEase page"}
 		}
 		return Response{Browse: &Browse{
-			Title:       "Discover NetEase",
-			Subtitle:    "Use Search to find songs, albums and playlists. Recommendations appear when NetEase returns them.",
-			Sections:    []Section{},
+			Title:    "Discover NetEase",
+			Subtitle: "Use Search to find songs, albums and playlists. Recommendations appear when NetEase returns them.",
+			Sections: []Section{},
 		}}, nil
 	case "lyrics":
 		if !validNumericID(req.ID) {
