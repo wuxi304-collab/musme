@@ -6,7 +6,7 @@ import "time"
 // numbers live. They are untyped constants so existing layout code can keep
 // using them in float32 arithmetic without conversions.
 //
-// The values are the contract in DESIGN_SYSTEM_V2.md. A component that needs a
+// The values are the contract in docs/DESIGN_SYSTEM_V2.md. A component that needs a
 // number should take it from here rather than repeat a literal, so a theme
 // change stays a change of tokens and not a search for stray values.
 const (

@@ -8,9 +8,9 @@
 | Item | Status | Evidence |
 |---|---|---|
 | Git baseline and rollback branch | **PASS** | `musme/main` `ed7eae9`; `musme/pro-lyrics` `5fb3ba4` |
-| Full source audit | **PASS** | `ARCHITECTURE_AUDIT.md` |
-| Upstream and fork diff | **PASS** | `UPSTREAM_DIFF.md` |
-| Issues #181, #177, #176, #159, #168, #165, #163, #157 triage | **PASS** | `ISSUES_REVIEW.md` |
+| Full source audit | **PASS** | `docs/archive/ARCHITECTURE_AUDIT.md` |
+| Upstream and fork diff | **PASS** | `docs/archive/UPSTREAM_DIFF.md` |
+| Issues #181, #177, #176, #159, #168, #165, #163, #157 triage | **PASS** | `docs/archive/ISSUES_REVIEW.md` |
 | Local lyric matching + word-level timeline | **PASS** | `internal/lyrics/timed.go`, `timed_test.go` |
 | Bilingual / enhanced LRC / TTML | **PASS** | `lyrics.go`, `ttml.go`, tests |
 | Windows test-helper URL fix | **PASS** | `player_test.go` now uses `music.FileURL` |
@@ -44,7 +44,7 @@ Plan: unified playback state machine with `Idle/Loading/Playing/Paused/Interrupt
 ### 2.3 Stable track IDs and incremental index
 
 **Status:** **FAIL** today — path-based IDs (`catalog.go:82-85,129`).  
-Plan described in `LIBRARY_AUDIT.md`: content/tag-derived IDs, alias migration, index version bump, rename regression test.
+Plan described in `docs/archive/LIBRARY_AUDIT.md`: content/tag-derived IDs, alias migration, index version bump, rename regression test.
 
 ## 3. P1 — professional audio
 
@@ -112,12 +112,12 @@ Status: source-level optimizations **PASS**; runtime FPS/GPU **NOT_TESTED**.
 G0–G6 were executed in order, each committed and tested on its own:
 `fefb40f` (G0 baseline), `12149cd` (G1 playback), `c945fb4` (G2 devices),
 `05891e4` (G3 identity), `02d35cb` (G4 secrets), `d83ae3e` (G5 performance),
-`a87a538` (G6 lyrics). The ledger is `RELEASE_ACCEPTANCE.md`.
+`a87a538` (G6 lyrics). The ledger is `docs/archive/RELEASE_ACCEPTANCE.md`.
 
 Next gate, in order of priority:
 
-1. **Audible playback — NOT_TESTED.** Follow `PLAYBACK_VALIDATION.md` §6 on a machine with a connected, unmuted output. Nothing else may promote this build to `1.0.3`.
-2. Output switching and USB hot-plug — NOT_TESTED on a machine with two endpoints (`AUDIO_DEVICE_REPORT.md` §6).
-3. GPU counters — NOT_TESTED (`PERFORMANCE_PROFILE.md` §10).
+1. **Audible playback — NOT_TESTED.** Follow `docs/archive/PLAYBACK_VALIDATION.md` §6 on a machine with a connected, unmuted output. Nothing else may promote this build to `1.0.3`.
+2. Output switching and USB hot-plug — NOT_TESTED on a machine with two endpoints (`docs/archive/AUDIO_DEVICE_REPORT.md` §6).
+3. GPU counters — NOT_TESTED (`docs/archive/PERFORMANCE_PROFILE.md` §10).
 
 Version remains `1.0.3-dev`. The installed 1.0.1 was not overwritten.
