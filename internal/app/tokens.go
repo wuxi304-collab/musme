@@ -6,7 +6,7 @@ import "time"
 // numbers live. They are untyped constants so existing layout code can keep
 // using them in float32 arithmetic without conversions.
 //
-// The values are the contract in DESIGN_SYSTEM_V2.md. A component that needs a
+// The values are the contract in docs/DESIGN_SYSTEM_V2.md. A component that needs a
 // number should take it from here rather than repeat a literal, so a theme
 // change stays a change of tokens and not a search for stray values.
 const (
@@ -35,6 +35,7 @@ const (
 	sidebarCompact   = 64
 	layoutNarrow     = 960
 	playerBarH       = 92
+	trackRowH        = 52
 	contentMaxWidth  = 1400
 	pagePaddingWide  = 32
 	pagePaddingTight = 20
@@ -53,9 +54,6 @@ const (
 
 	// Hit targets. Pointer targets below this are a defect, not a style.
 	minHitTarget = 40
-
-	// Content widths.
-	readableMaxWidth = 720
 )
 
 // Motion durations. Hover and selection stay short; a page or shared element
@@ -90,13 +88,4 @@ func navWidthFor(w float32) float32 {
 		return sidebarCompact
 	}
 	return sidebarWide
-}
-
-// pagePadding returns the horizontal page padding for a window width: the
-// wide padding when there is room, the tight one when there is not.
-func pagePadding(w float32) float32 {
-	if w-navWidthFor(w) < 720 {
-		return pagePaddingTight
-	}
-	return pagePaddingWide
 }

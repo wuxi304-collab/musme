@@ -2,8 +2,6 @@ package app
 
 import (
 	"fmt"
-	"math"
-	"runtime"
 	"strconv"
 	"strings"
 
@@ -31,8 +29,15 @@ func qualityLabel(st *music.Stream) string {
 }
 
 type signalField struct {
-	name, value string
-	warn        bool
+	name, label, value string
+	warn               bool
+}
+
+func (f signalField) title() string {
+	if f.label != "" {
+		return f.label
+	}
+	return f.name
 }
 
 func signalFields(m player.Metrics, st *music.Stream, source string, remote bool) []signalField {
@@ -52,101 +57,60 @@ func signalFields(m player.Metrics, st *music.Stream, source string, remote bool
 	case m.Playing:
 		status = T("Playing")
 	}
-	container := known(m.Format)
-	if container == unknown && st != nil {
-		container = known(st.Type)
+	format := known(m.Format)
+	if format == unknown && st != nil {
+		format = known(st.Type)
 	}
-	rows := []signalField{
-		{T("Status"), status, false},
-		{T("Track"), known(m.Track), false},
-		{T("Source"), known(source), false},
-		{T("Source container"), container, false},
-		{T("Declared quality"), qualityLabel(st), false},
+	if format != unknown {
+		format = strings.ToUpper(format)
 	}
+	bitrate := unknown
 	if st != nil && st.BitRate > 0 {
-		rows = append(rows, signalField{T("Declared bitrate"), fmt.Sprintf("%d kb/s", st.BitRate), false})
+		bitrate = fmt.Sprintf("%d kb/s", st.BitRate)
 	}
-	pcm := unknown
-	if !remote && m.DecodedFrames > 0 && m.SampleRate > 0 && m.Channels > 0 {
-		pcm = fmt.Sprintf("%s · %d ch · float32", signalRate(m.SampleRate), m.Channels)
+	channels := unknown
+	if !remote && m.DecodedFrames > 0 && m.Channels > 0 {
+		channels = Tf("%d channels", m.Channels)
 	}
-	rows = append(rows, signalField{T("Decoded PCM"), pcm, false}, signalField{T("DSP / PEQ"), T("Not implemented"), true})
-
-	resampling := unknown
-	if !remote && m.DecodedFrames > 0 && m.SampleRate > 0 && m.DeviceFormat.Rate > 0 {
-		switch {
-		case m.SampleRate == m.DeviceFormat.Rate:
-			resampling = T("None required")
-		default:
-			resampling = Tf("Endpoint conversion: %s → %s", signalRate(m.SampleRate), signalRate(m.DeviceFormat.Rate))
-		}
-	}
-	api := unknown
-	if remote && m.Track != "" {
-		api = T("Remote source")
-	} else if !remote && m.DecodedFrames > 0 {
-		switch runtime.GOOS {
-		case "windows":
-			api = "WASAPI (shared mode)"
-		case "darwin":
-			api = "Audio Queue"
-		}
-	}
-	negotiated := unknown
+	sampleRate := unknown
 	if !remote && m.DecodedFrames > 0 && m.DeviceFormat.Rate > 0 {
-		bits := ""
-		if m.DeviceFormat.Bits > 0 {
-			kind := T("integer")
-			if m.DeviceFormat.Float {
-				kind = T("float")
-			}
-			bits = fmt.Sprintf(" · %d-bit %s", m.DeviceFormat.Bits, kind)
-		}
-		negotiated = signalRate(m.DeviceFormat.Rate) + bits
-		if m.DeviceFormat.Channels > 0 {
-			negotiated += fmt.Sprintf(" · %d ch", m.DeviceFormat.Channels)
-		}
+		sampleRate = signalRate(m.DeviceFormat.Rate)
 	}
-	device, selection := unknown, unknown
+	device := unknown
 	if !remote && m.DecodedFrames > 0 {
 		device = known(m.DeviceName)
-		if m.DeviceName != "" {
-			selection = T("System default")
-			if m.DevicePinned {
-				selection = T("Selected output")
-			}
-		}
 	}
-	frames, underruns, peak := unknown, unknown, unknown
-	if !remote && m.DecodedFrames > 0 {
-		frames = fmt.Sprintf("%d", m.DecodedFrames)
-		underruns = fmt.Sprintf("%d", m.Underruns)
-		if m.Peak > 0 {
-			peak = fmt.Sprintf("%.1f%% · %.1f dBFS", m.Peak*100, 20*math.Log10(m.Peak))
-		} else {
-			peak = T("0% (measured silence)")
-		}
-	}
-	outputErr := unknown
-	if !remote && m.DecodedFrames > 0 {
-		outputErr = T("None")
+	issue := unknown
+	warn := false
+	if !remote && (m.DecodedFrames > 0 || m.DeviceErr != "") {
+		issue = T("None")
 		if m.DeviceErr != "" {
-			outputErr = m.DeviceErr
+			issue, warn = T("Playback needs attention"), true
+		} else if m.Underruns > 0 {
+			issue, warn = T("Playback was interrupted"), true
 		}
 	}
-	rows = append(rows,
-		signalField{T("Resampling"), resampling, false},
-		signalField{T("Output API"), api, false},
-		signalField{T("Negotiated format"), negotiated, false},
-		signalField{T("Device"), device, false},
-		signalField{T("Device selection"), selection, false},
-		signalField{T("Exclusive mode"), T("Not supported"), true},
-		signalField{T("Decoded frames"), frames, false},
-		signalField{T("Underruns"), underruns, m.Underruns > 0},
-		signalField{T("Measured peak"), peak, false},
-		signalField{T("Output error"), outputErr, m.DeviceErr != ""},
-	)
-	return rows
+	return []signalField{
+		{name: T("Status"), value: status},
+		{name: T("Track"), value: known(m.Track)},
+		{name: T("Source"), value: known(source)},
+		{name: T("Source container"), label: T("Format"), value: format},
+		{name: T("Declared quality"), label: T("Quality"), value: qualityLabel(st)},
+		{name: T("Declared bitrate"), label: T("Bitrate"), value: bitrate},
+		{name: T("Decoded PCM"), label: T("Channels"), value: channels},
+		{name: T("Negotiated format"), label: T("Output sample rate"), value: sampleRate},
+		{name: T("Device"), label: T("Output device"), value: device},
+		{name: T("Output error"), label: T("Issue"), value: issue, warn: warn},
+	}
+}
+
+func findSignalField(rows []signalField, name string) signalField {
+	for _, row := range rows {
+		if row.name == name {
+			return row
+		}
+	}
+	return signalField{name: name, value: T("Unknown")}
 }
 
 func signalRate(rate int) string {
@@ -156,13 +120,34 @@ func signalRate(rate int) string {
 	return fmt.Sprintf("%d Hz", rate)
 }
 
-func (a *app) signalButton(c *ui.Context) {
-	b := iconButton(c.Key("signal"), iconWave, 16, a.pal.muted, T("Open Signal"))
-	if b.Clicked() {
-		a.homeSignalOpen, a.volumeOpen = false, false
-		a.signalOpen = !a.signalOpen
+// signalMetric is one readout: the value leads, the small caption names it.
+// A grid of these reads like an instrument panel, not a two-column form.
+func (a *app) signalMetric(c *ui.Context, field signalField) {
+	ink := a.pal.text
+	if field.warn {
+		ink = a.pal.warning
+	} else if field.value == T("Unknown") {
+		ink = a.pal.faint
 	}
-	a.signalPopover(c, b, &a.signalOpen)
+	ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(3).Children(func() {
+		ui.Text(c, field.value).FontSize(15).FontWeight(weightSemibold).FontFeatures("tnum").TextColor(ink).SingleLine()
+		ui.Text(c, field.title()).FontSize(typeCaption - 1).FontWeight(weightMedium).TextColor(a.pal.muted).SingleLine()
+	})
+}
+
+// signalDetail gives a long value, such as a track or a device name, its own
+// line. The caption follows so a name that wraps never collides with it.
+func (a *app) signalDetail(c *ui.Context, field signalField, size float32) {
+	ink := a.pal.text
+	if field.warn {
+		ink = a.pal.warning
+	} else if field.value == T("Unknown") {
+		ink = a.pal.faint
+	}
+	ui.Column(c).MinWidth(0).Gap(2).Children(func() {
+		ui.Text(c, field.value).FontSize(size).FontWeight(weightSemibold).TextColor(ink).SingleLine()
+		ui.Text(c, field.title()).FontSize(typeCaption - 1).FontWeight(weightMedium).TextColor(a.pal.muted).SingleLine()
+	})
 }
 
 func (a *app) signalPopover(c *ui.Context, anchor ui.Element, open *bool) {
@@ -172,6 +157,20 @@ func (a *app) signalPopover(c *ui.Context, anchor ui.Element, open *bool) {
 	w, h := c.Size()
 	a.tickTimes(c)
 	pop := popoverColors(a.pal.dark)
+	tr := a.pl.Current()
+	source, remote := a.library.name(), false
+	if tr != nil {
+		lib := a.trackLib(tr)
+		source, remote = lib.name(), lib.src.Info().Playback == music.PlaybackRemote
+	}
+	rows := signalFields(a.pl.Metrics(), a.pl.Stream(), source, remote)
+	field := func(name string) signalField { return findSignalField(rows, name) }
+	status := field(T("Status")).value
+	statusInk := a.pal.muted
+	if status == T("Playing") {
+		statusInk = a.pal.success
+	}
+
 	ui.PopoverBase(c.Key("signal-popover"), anchor, open, func(panel ui.Element) {
 		at, self := ui.AnchorTop, ui.AnchorBottom
 		room := anchor.LayoutBounds().Y - 24
@@ -179,44 +178,79 @@ func (a *app) signalPopover(c *ui.Context, anchor ui.Element, open *bool) {
 			at, self = ui.AnchorEnd, ui.AnchorStart
 			room = h - b.Y - 24
 		}
-		fieldsHeight := min(500, max(64, room-220))
-		panel.AttachTo(anchor, at, self).Margin(0, 0, 8, 0).Width(min(410, w-24)).MaxHeight(room).
-			Padding(16).Radius(14).Background(pop.fill).Border(0.5, pop.edge).Shadow(0, 12, 36, -8, ui.RGBA(0, 0, 0, 0.24)).
-			Gap(12).Label(T("musme Signal"))
-		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, iconWave).Size(18, 18).TextColor(a.pal.accent)
-			ui.Column(c).Grow(1).Basis(0).Gap(1).Children(func() {
-				ui.Text(c, T("musme Signal")).FontSize(15).FontWeight(700)
-				ui.Text(c, T("Measured playback details")).FontSize(11).TextColor(a.pal.muted)
+		fieldsHeight := min(320, max(120, room-200))
+		panel.AttachTo(anchor, at, self).Margin(0, 0, 8, 0).Width(min(456, w-24)).MaxHeight(room).
+			Padding(20).Radius(radiusHero).Background(pop.fill).Border(0.5, pop.edge).Shadow(0, 12, 36, -8, ui.RGBA(0, 0, 0, 0.24)).
+			Label(T("Playback Details"))
+
+		// The source and the close target stay fixed above the scrolled
+		// readouts; the title carries the hierarchy the old 15 px row lacked.
+		ui.Row(c).AlignItems(ui.Center).Gap(space3).Children(func() {
+			ui.Box(c).Size(30, 30).Radius(radiusControl).Background(a.pal.accent.Alpha(0.12)).Children(func() {
+				ui.Icon(c, iconWave).Size(17, 17).TextColor(a.pal.accent)
 			})
-			close := iconButton(c.Key("close"), iconX, 14, a.pal.muted, T("Close"))
+			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(2).Children(func() {
+				ui.Text(c, T("Playback Details")).FontSize(typeSection).FontWeight(weightBold).LetterSpacing(-0.3)
+				ui.Text(c, source).FontSize(typeCaption).TextColor(a.pal.muted).SingleLine()
+			})
+			close := iconButton(c.Key("close"), iconX, 15, a.pal.muted, T("Close"))
 			if close.Clicked() {
 				*open = false
 			}
 		})
-		tr := a.pl.Current()
-		source, remote := a.library.name(), false
-		if tr != nil {
-			lib := a.trackLib(tr)
-			source, remote = lib.name(), lib.src.Info().Playback == music.PlaybackRemote
-		}
-		rows := signalFields(a.pl.Metrics(), a.pl.Stream(), source, remote)
-		ui.Box(c.Key("signal-fields-viewport")).Height(fieldsHeight).MaxHeight(fieldsHeight).Shrink(0).ClipY().Children(func() {
-			ui.List(c.Key("signal-fields"), &a.signalList, len(rows), func(i int) {
-				row := rows[i]
-				color := a.pal.text
-				if row.warn {
-					color = a.pal.warning
-				}
-				ui.Row(c).MinHeight(28).Gap(16).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, row.name).FontSize(11.5).TextColor(a.pal.muted).Width(130).Shrink(0).SingleLine()
-					ui.Text(c, row.value).FontSize(11.5).FontWeight(600).TextColor(color).Grow(1).Shrink(1).MinWidth(0).SingleLine().TextAlign(ui.End)
+		ui.Box(c).Height(1).Margin(space4, 0, 0, 0).Background(a.pal.hairline)
+
+		ui.Column(c).Gap(space3).Padding(space4, 0, space4, 0).Children(func() {
+			ui.Column(c).Gap(2).Children(func() {
+				ui.Text(c, T("Status")).FontSize(typeCaption - 1).FontWeight(weightMedium).TextColor(a.pal.muted).SingleLine()
+				ui.Row(c).AlignItems(ui.Center).Gap(space2).Children(func() {
+					ui.Box(c).Size(6, 6).Radius(3).Background(statusInk)
+					ui.Text(c, status).FontSize(typeCaption).FontWeight(weightSemibold).TextColor(statusInk)
 				})
-			}).Height(fieldsHeight).MaxHeight(fieldsHeight).Label(T("Signal Fields"))
+			})
+			a.signalDetail(c, field(T("Track")), 18)
 		})
-		ui.Column(c.Key("signal-footer")).ZIndex(1).Gap(12).Padding(8, 0, 0, 0).Background(pop.fill).Children(func() {
-			ui.Text(c, T("Source quality is declared by the source. Measurements describe this playback only.")).FontSize(10).TextColor(a.pal.muted).LineHeight(1.35)
-			if pillButton(c.Key("signal-output-settings"), iconVolume, T("Output Settings"), a.pal.accent, a.pal.onAccent).Clicked() {
+		ui.Box(c).Height(1).Background(a.pal.hairline)
+
+		ui.Box(c.Key("signal-fields-viewport")).Height(fieldsHeight).MaxHeight(fieldsHeight).Shrink(0).ClipY().Children(func() {
+			ui.Column(c).Gap(space4).Padding(space4, 0, 0, 0).Children(func() {
+				ui.Column(c).Gap(space3).Children(func() {
+					ui.Text(c, T("Signal")).FontSize(typeMicro).FontWeight(weightBold).LetterSpacing(0.8).TextColor(a.pal.faint)
+					ui.Row(c).Gap(space4).Children(func() {
+						a.signalMetric(c, field(T("Source container")))
+						a.signalMetric(c, field(T("Declared quality")))
+					})
+					ui.Row(c).Gap(space4).Children(func() {
+						a.signalMetric(c, field(T("Declared bitrate")))
+						a.signalMetric(c, field(T("Decoded PCM")))
+					})
+					ui.Row(c).Gap(space4).Children(func() {
+						a.signalMetric(c, field(T("Negotiated format")))
+					})
+				})
+				ui.Box(c).Height(1).Background(a.pal.hairline)
+				ui.Column(c).Gap(space3).Children(func() {
+					ui.Text(c, T("Output")).FontSize(typeMicro).FontWeight(weightBold).LetterSpacing(0.8).TextColor(a.pal.faint)
+					a.signalDetail(c, field(T("Device")), 14)
+					a.signalDetail(c, field(T("Output error")), 14)
+				})
+			}).Label(T("Playback information"))
+		})
+		ui.Box(c).Height(1).Background(a.pal.hairline)
+
+		ui.Row(c.Key("signal-footer")).Justify(ui.End).Padding(space3, 0, 0, 0).Children(func() {
+			button := ui.ButtonBase(c.Key("signal-output-settings")).Height(minHitTarget).PaddingX(space4).Gap(space2).
+				Radius(radiusControl).AlignItems(ui.Center).TextColor(a.pal.accent).Border(1, a.pal.accent.Alpha(0.42))
+			fill := pop.fill
+			if button.Hovered() {
+				fill = a.pal.hover
+			}
+			button.Background(button.AnimateColor("signal-action", fill, motionHover))
+			button.Children(func() {
+				ui.Icon(c, iconVolume).Size(15, 15)
+				ui.Text(c, T("Output Settings")).FontSize(typeBody).FontWeight(weightSemibold)
+			})
+			if button.Clicked() {
 				*open = false
 				a.settingsPage = "playback"
 				a.openSettings()

@@ -1,0 +1,4 @@
+# SVGs are checked out byte for byte on every system: the app embeds them,
+# and TestSuppliedDesignAssets checks they are the supplied originals, which
+# Git on Windows would otherwise rewrite with CRLF line endings.
+*.svg -text

@@ -15,6 +15,20 @@ import (
 // lighting up with a glow, then settling and drifting. Everything follows
 // from where playback is, so seeking shows the same frame playing would.
 
+// stageLyricWeight is the one weight Stage measures and draws. A measurement
+// at 800 and a drawing at 800 must agree: a stage's spacing is built from the
+// measured widths, so a mismatch pushes words into each other or off screen.
+const stageLyricWeight = 800
+
+// measureStageText measures a stage word the way it is drawn: same size,
+// weight and language. MyGo selects different glyphs for Japanese kana than
+// for the app's language, and a kana cell is not the width the app's font
+// gives it when measured without a language.
+func measureStageText(c *ui.Context, text string, size float32, weight int, lang string) float32 {
+	w, _ := c.MeasureText(0, ui.Span{Text: text, Size: size, Weight: weight, Lang: lang})
+	return w
+}
+
 // wordShape is where a word sits and leans, the same for a line each time;
 // last says it ends its line.
 type wordShape struct {
@@ -50,13 +64,15 @@ func easeOutCubic(t float32) float32 {
 	return 1 - (1-t)*(1-t)*(1-t)
 }
 
-// stageShapes lays out the words of a line at font size f.
-func stageShapes(c *ui.Context, l *lyrics.Line, f float32) []wordShape {
+// stageShapes lays out the words of a line at font size f. lang is the
+// language the words are drawn in: MyGo picks different glyphs for Japanese
+// kana than for the app's own language, and they are not the same width.
+func stageShapes(c *ui.Context, l *lyrics.Line, f float32, lang string) []wordShape {
 	seed := float64(l.At / time.Millisecond)
 	shapes := make([]wordShape, len(l.Words))
 	widths := make([]float32, len(l.Words))
 	for i, w := range l.Words {
-		widths[i], _ = c.MeasureText(0, ui.Span{Text: w.Text, Size: f, Weight: 800})
+		widths[i] = measureStageText(c, w.Text, f, stageLyricWeight, lang)
 	}
 	for i := range l.Words {
 		ws := seed + float64(i)
@@ -95,9 +111,15 @@ func (a *app) stage(c *ui.Context, tr *music.Track, accent ui.Color) {
 	pl := a.pl
 	lines, loaded := pl.Lyrics()
 	lines = a.lyricsForDisplay(lines)
+	if preview := a.lyricWorkbench.previewLines(); preview != nil {
+		lines = preview
+	}
 	w, h := c.Size()
 	f := min(64, max(36, w*0.045)) * float32(lyricsReadingSize(a.settings.LyricsSize)) / 30
-	box := ui.Box(c.Key("stage")).Grow(1)
+	box := ui.Box(c.Key("stage-lyrics")).Grow(1)
+	if selectedCinemaMode(a.settings.StageStyle).id == cinemaPrismID {
+		a.prismScene(c, box, tr, accent)
+	}
 	a.npRise(box, 1)
 	// In a quiet part a hot comment takes the middle, the lyrics nearly
 	// gone under it (ui_quiet.go).
@@ -106,7 +128,7 @@ func (a *app) stage(c *ui.Context, tr *music.Track, accent ui.Color) {
 		box.Children(func() {
 			quietUnder(ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center(), dim).Children(func() {
 				if !loaded {
-					stageSkeleton(c, npShimmer(c), f, w)
+					stageSkeleton(c, a.npShimmer(c), f, w)
 					return
 				}
 				ui.Text(c, T("No lyrics. Enjoy the music.")).FontSize(28).FontWeight(800).TextColor(white.Alpha(0.4))
@@ -120,12 +142,13 @@ func (a *app) stage(c *ui.Context, tr *music.Track, accent ui.Color) {
 	// Under a hot comment there is nothing to move: the quiet asks for
 	// the frame where it ends.
 	if pl.Playing() && !a.reducedMotion(c) && !(quiet && dim > 0.98) {
-		// Tilt shows a part of a line a little before it is sung.
-		lead := 80 * time.Millisecond
-		if a.settings.StageStyle == "tilt" {
-			lead = tiltLead
+		// Prism's spectrum paints at its own cadence; lyrics only need their
+		// next word or spring, not a second 30fps timer.
+		if selectedCinemaMode(a.settings.StageStyle).id != cinemaPrismID {
+			// The mode registry says how early its renderer needs the next frame;
+			// Tilt shows part of a line before its first word is sung.
+			stageNextFrame(c, lines, cur, pos, selectedCinemaMode(a.settings.StageStyle).lookahead)
 		}
-		stageNextFrame(c, lines, cur, pos, lead)
 	}
 
 	// Japanese lyrics are drawn in a Japanese font, kanji and kana alike;
@@ -138,7 +161,7 @@ func (a *app) stage(c *ui.Context, tr *music.Track, accent ui.Color) {
 			if cur > 0 {
 				gone := float32((pos - lines[cur].At).Seconds()) / 0.4
 				if gone < 1 {
-					a.stageLine(c, &lines[cur-1], pos, f, w, h, 1-easeOutCubic(gone), accent)
+					a.stageLine(c, &lines[cur-1], lang, pos, f, w, h, 1-easeOutCubic(gone), accent)
 				}
 			}
 			switch {
@@ -148,7 +171,7 @@ func (a *app) stage(c *ui.Context, tr *music.Track, accent ui.Color) {
 				// A long break before the next line.
 				a.interlude(c, pos, lines[cur].End, lines[cur+1].At)
 			default:
-				a.stageLine(c, &lines[cur], pos, f, w, h, 1, accent)
+				a.stageLine(c, &lines[cur], lang, pos, f, w, h, 1, accent)
 			}
 
 			// The translation, and the line coming next, along the foot.
@@ -157,7 +180,7 @@ func (a *app) stage(c *ui.Context, tr *music.Track, accent ui.Color) {
 					ui.Text(c.Key("translation"), lines[cur].Translation).Lang(c.Locale()).FontSize(18).FontWeight(600).TextColor(white.Alpha(0.72)).TextAlign(ui.Center)
 				}
 				if cur+1 < len(lines) {
-					ui.Text(c.Key("next"), lines[cur+1].Text).FontSize(14).TextColor(white.Alpha(0.32)).TextAlign(ui.Center).SingleLine()
+					ui.Text(c.Key("next"), lines[cur+1].Text).Lang(lang).FontSize(14).TextColor(white.Alpha(0.32)).TextAlign(ui.Center).SingleLine()
 				}
 			})
 		})
@@ -177,7 +200,7 @@ func stageNextFrame(c *ui.Context, lines []lyrics.Line, cur int, pos, lead time.
 	}
 	next, drifting := time.Duration(-1), false
 	for i := max(cur-1, 0); i <= min(cur+1, len(lines)-1); i++ {
-		for _, w := range lines[i].Words {
+		for _, w := range stageWords(&lines[i]) {
 			start, end := w.Start-lead, max(w.End, w.Start+150*time.Millisecond)
 			switch {
 			case pos >= start && pos < max(start+700*time.Millisecond, end+900*time.Millisecond):
@@ -198,19 +221,40 @@ func stageNextFrame(c *ui.Context, lines []lyrics.Line, cur int, pos, lead time.
 	c.After(wait)
 }
 
+// stageWords keeps source word timings, or treats an untimed line as one
+// whole visual unit timed only by its line.
+func stageWords(l *lyrics.Line) []lyrics.Word {
+	if len(l.Words) > 0 || l.Text == "" {
+		return l.Words
+	}
+	return []lyrics.Word{{Text: l.Text, Start: l.At, End: l.End}}
+}
+
 // stageLine shows the words of l as they are at pos, the whole line at
 // opacity fade.
-func (a *app) stageLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, w, h, fade float32, accent ui.Color) {
+func (a *app) stageLine(c *ui.Context, l *lyrics.Line, lang string, pos time.Duration, f, w, h, fade float32, accent ui.Color) {
+	shown := *l
+	shown.Words = stageWords(l)
 	switch a.settings.StageStyle {
 	case "partita":
-		a.partitaLine(c, l, pos, f, h, fade, accent)
+		a.partitaLine(c, &shown, lang, pos, f, w, h, fade, accent)
 		return
 	case "tilt":
-		tiltLine(c, l, pos, w, fade, accent, a.settings.StageSparks)
+		tiltLine(c, &shown, lang, pos, w, fade, accent, a.sparksEnabled(c))
 		return
 	}
 	seed := float64(l.At / time.Millisecond)
-	shapes := stageShapes(c, l, f)
+	widest := float32(0)
+	for _, word := range shown.Words {
+		widest = max(widest, measureStageText(c, word.Text, f, stageLyricWeight, lang))
+	}
+	// Leave room for the largest word's swell, lean and sideways drift.
+	fits := false
+	if room := w*0.8 - 64; widest*1.85 > room && room > 0 {
+		f *= room / (widest * 1.85)
+		fits = true
+	}
+	shapes := stageShapes(c, &shown, f, lang)
 	// Where the line sits: to one side or the middle, a little up or down.
 	justify := []ui.Align{ui.Start, ui.Center, ui.End}[int(seed)%3]
 	if a.settings.LyricsAlign == "center" {
@@ -218,12 +262,17 @@ func (a *app) stageLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, w, 
 	} else if a.settings.LyricsAlign == "start" {
 		justify = ui.Start
 	}
+	if fits {
+		// An oversized word grows around its center; centering keeps that
+		// growth inside the stage at every alignment.
+		justify = ui.Center
+	}
 	lift := []float32{-0.14, 0, 0.12}[int(seed*2)%3] * h
 
 	ui.Row(c.Key(l.At)).Absolute().Top(0).Left(0).Right(0).Bottom(0).Padding(0, w*0.1).
 		Wrap().Justify(justify).AlignContent(ui.Center).AlignItems(ui.Center).Translate(0, lift).
 		Opacity(fade).PassThrough().Children(func() {
-		for i, word := range l.Words {
+		for i, word := range shown.Words {
 			a.stageWord(c.Key(i), word, shapes[i], pos, f, accent)
 		}
 	})
@@ -267,13 +316,13 @@ func (a *app) stageWord(c *ui.Context, word lyrics.Word, s wordShape, pos time.D
 
 	box := ui.Box(c).MarginEnd(s.margin).Translate(x, y).Rotate(rotate).Scale(scale, scale).Opacity(opacity)
 	box.Children(func() {
-		text := ui.Text(c.Key("body"), word.Text).FontSize(f).FontWeight(800).NoWrap().TextColor(color)
+		text := ui.Text(c.Key("body"), word.Text).FontSize(f).FontWeight(stageLyricWeight).NoWrap().TextColor(color)
 		if blur > 0.3 {
 			text.Blur(blur)
 		}
 		if glow > 0.01 {
 			// The glow: the word again, in light, blurred around it.
-			ui.Text(c.Key("glow"), word.Text).Absolute().Top(0).Left(0).FontSize(f).FontWeight(800).NoWrap().
+			ui.Text(c.Key("glow"), word.Text).Absolute().Top(0).Left(0).FontSize(f).FontWeight(stageLyricWeight).NoWrap().
 				TextColor(accent.Alpha(0.85 * glow)).Blur(f * 0.2).PassThrough()
 		}
 	})

@@ -506,7 +506,7 @@ func TestPickAsset(t *testing.T) {
 		{nil, -1},
 	} {
 		if got := pickAsset(c.names, "darwin", "arm64"); got != c.want {
-			t.Error(fmt.Sprintf("%v: %d, want %d", c.names, got, c.want))
+			t.Errorf("%v: %d, want %d", c.names, got, c.want)
 		}
 	}
 }

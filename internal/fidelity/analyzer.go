@@ -278,10 +278,6 @@ func (analyzer) Analyze(ctx context.Context, path string, progress ProgressFunc)
 	return report, nil
 }
 
-func hashFile(ctx context.Context, path string) (string, error) {
-	return hashFileProgress(ctx, path, nil)
-}
-
 func hashFileProgress(ctx context.Context, path string, progress func(int64)) (string, error) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -289,10 +285,6 @@ func hashFileProgress(ctx context.Context, path string, progress func(int64)) (s
 	}
 	defer file.Close()
 	return hashReaderProgress(ctx, file, progress)
-}
-
-func hashReader(ctx context.Context, reader io.Reader) (string, error) {
-	return hashReaderProgress(ctx, reader, nil)
 }
 
 func hashReaderProgress(ctx context.Context, reader io.Reader, progress func(int64)) (string, error) {

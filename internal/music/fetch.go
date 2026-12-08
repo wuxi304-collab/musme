@@ -104,6 +104,14 @@ func HeadersStay(client *http.Client, host string, headers map[string]string) *h
 
 // FileURL is the file:// URL of a path.
 func FileURL(path string) string {
+	// A relative path is made absolute first: given a leading slash as it
+	// stood, "testdata/a.mp3" became /testdata/a.mp3 on macOS and Linux,
+	// while Windows, which drops that slash again, still found the file.
+	if !filepath.IsAbs(path) {
+		if abs, err := filepath.Abs(path); err == nil {
+			path = abs
+		}
+	}
 	path = filepath.ToSlash(path)
 	if !strings.HasPrefix(path, "/") {
 		path = "/" + path // C:/Music
