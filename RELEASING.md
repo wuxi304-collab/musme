@@ -4,10 +4,10 @@ Releases are built by [`.github/workflows/release.yml`](.github/workflows/releas
 
 ## Cut a release
 
-1. Make sure `main` is clean and the tests pass:
+1. Make sure `musme/native-2.0` is clean and the tests pass:
 
    ```bash
-   go test ./internal/...
+   go test ./internal/... ./cmd/...
    ```
 
 2. Add a section for the new version at the top of [`CHANGELOG.md`](CHANGELOG.md), in the same style as the ones below it, and add its compare link at the bottom. Leave out website and test-only changes.
@@ -19,7 +19,7 @@ Releases are built by [`.github/workflows/release.yml`](.github/workflows/releas
    ```bash
    git commit -am "0.1.6"
    git tag v0.1.6
-   git push origin main v0.1.6
+   git push origin musme/native-2.0 v0.1.6
    ```
 
    The tag must match the version in `mygo.config.ts`, or the workflow stops. You can also run the workflow by hand (`gh workflow run release.yml`) instead of pushing a tag. It then tags the version in `mygo.config.ts` itself.
@@ -42,15 +42,19 @@ Releases are built by [`.github/workflows/release.yml`](.github/workflows/releas
 
    This runs `vite build && wrangler deploy` in `website/`, and needs Wrangler signed in to the Cloudflare account (`bunx wrangler login`).
 
-## Secrets
+## Signing secrets
 
-The workflow needs these repository secrets:
+Nothing in the repository names a signing identity or key: the workflow reads them from these repository secrets and variables, and builds without each one that is missing, with a warning, instead of failing.
 
-| Secret | Used for |
-| --- | --- |
-| `MACOS_CERTIFICATE`, `MACOS_CERTIFICATE_PASSWORD` | The Developer ID certificate (base64 `.p12`) that signs the macOS app |
-| `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` | Notarizing the macOS disk images |
-| `MYGO_UPDATER_PRIVATE_KEY` | Signing the updates; its public key is `updates.publicKey` in `mygo.config.ts` |
+| Name | Kind | Used for | Without it |
+| --- | --- | --- | --- |
+| `MACOS_CERTIFICATE`, `MACOS_CERTIFICATE_PASSWORD` | Secret | The Developer ID certificate (base64 `.p12`) that signs the macOS app | The app is signed ad hoc and not notarized |
+| `MACOS_SIGNING_IDENTITY` | Secret | The certificate's identity, e.g. `Developer ID Application: Name (TEAMID)`, passed to `mygo.config.ts` as `MUSME_MACOS_SIGNING_IDENTITY` | Same as above |
+| `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` | Secret | Notarizing the macOS disk images | The app is signed but not notarized |
+| `MUSME_UPDATER_PUBLIC_KEY` | Variable | The contents of `mygo-update.pub` from `go tool mygo keygen`, built into the apps so they accept updates | The apps don't update themselves; the installers are uploaded to the draft release without update manifests |
+| `MYGO_UPDATER_PRIVATE_KEY` | Secret | The matching `mygo-update.key`, which signs the updates | Same as above |
+
+For a local build, set `MUSME_MACOS_SIGNING_IDENTITY` and `MUSME_UPDATER_PUBLIC_KEY` in the environment of `go tool mygo build`; unset, it builds an ad hoc signed app without updates.
 
 ## Podcast caption libraries
 
