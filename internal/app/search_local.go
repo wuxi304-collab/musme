@@ -49,10 +49,6 @@ type localSuggestions struct {
 	lyrics  []lyricHit
 }
 
-func (s localSuggestions) empty() bool {
-	return len(s.tracks)+len(s.albums)+len(s.artists)+len(s.lyrics) == 0
-}
-
 // localSuggestionsFor searches the local library while it is typed. It is
 // cheap: the catalog is in memory, and the lyrics index is built once.
 func (a *app) localSuggestionsFor(q string) localSuggestions {

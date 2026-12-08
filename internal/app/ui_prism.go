@@ -106,10 +106,6 @@ type prismState struct {
 	lastBeat time.Time
 }
 
-func (a *app) prismActive() bool {
-	return a.nowPlaying && a.npPane == paneStage && selectedCinemaMode(a.settings.StageStyle).id == cinemaPrismID
-}
-
 func (a *app) prismScene(c *ui.Context, box ui.Element, tr *music.Track, accent ui.Color) {
 	state := &a.prism
 	now := c.Now()

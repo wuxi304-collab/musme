@@ -1052,13 +1052,6 @@ var enrichmentKinds = []struct {
 	{enrich.RecordingKind, T("Song Details")},
 }
 
-func (a *app) enrichmentCacheUsage() string {
-	if !a.enrichment.cacheMeasured {
-		return T("Checking saved information…")
-	}
-	return Tf("%.1f MB of 2 GB used", float64(a.enrichment.cacheBytes)/(1<<20))
-}
-
 func (a *app) enrichmentNetworkStatus() string {
 	if !a.enrichment.networkKnown {
 		return T("Checking network status…")

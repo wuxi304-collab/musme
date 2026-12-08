@@ -457,8 +457,7 @@ func TestRejectsFLACStreamInfoFrameMismatch(t *testing.T) {
 			binary.BigEndian.PutUint64(data[18:26], value<<44)
 		}},
 		{"bit depth", func(data []byte) {
-			bits := ((uint16(data[26]&1) << 4) | uint16(data[27]>>4)) + 1
-			bits = 24
+			const bits = 24
 			data[26] = data[26]&0xfe | byte(bits>>4)
 			data[27] = data[27]&0x0f | byte(bits&0xf)<<4
 		}},
